@@ -10,9 +10,11 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Switch } from '@/components/ui/Switch';
 import { useToast } from '@/components/ui/Toaster';
 import { Collapsible, SectionTitle, Stat, TrendBars } from '@/components/life/Visuals';
-import { COLORS } from '@/components/life/colors';
+import { COLORS, SERIES } from '@/components/life/colors';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { defaultPay } from '@/lib/life/defaults';
-import { grossFor, hoursOfWork, monthEarnings, paidHours, payday, projectMonth, rateOn, safeToSpend, spentInMonth, takeHomeRatio, workMonthPaidIn } from '@/lib/life/earnings';
+import { estimateNet, grossFor, hoursOfWork, monthEarnings, paidHours, payday, projectMonth, rateOn, takeHomeRatio, typicalMonthlyGross, workMonthPaidIn } from '@/lib/life/earnings';
+import { monthPlan, varianceHistory, type MonthPlan, type Variance } from '@/lib/life/budget';
 import { importStatement, type ImportResult } from '@/lib/life/bankImport';
 import { ASSET_KEYS, ASSET_LABELS, assetFor } from '@/lib/life/assets';
 import type { LifeContext } from '@/lib/life/engine';
@@ -31,8 +33,6 @@ export function Earnings({ ctx }: { ctx: LifeContext }) {
 
   const d = useMemo(() => {
     const month = ctx.today.slice(0, 7);
-    const latest = ctx.finance[ctx.finance.length - 1];
-    const bills = latest?.essentialSpending ?? 0;
     const today = ctx.byDate.get(ctx.today);
     const weeks = Array.from({ length: 8 }, (_, i) => {
       const ws = startOfWeek(addDays(parseISO(ctx.today), -7 * (7 - i)), {
@@ -53,11 +53,16 @@ export function Earnings({ ctx }: { ctx: LifeContext }) {
     const withHours = weeks.filter((w) => w.hours > 0);
     return {
       month,
-      bills,
       thisMonth: monthEarnings(pay, ctx.checkins, month),
       proj: projectMonth(pay, ctx.checkins, ctx.today),
-      safe: safeToSpend(pay, ctx.checkins, ctx.today, bills),
-      spent: spentInMonth(ctx.checkins, pay.bankMonths, month),
+      plan: monthPlan(pay, ctx.checkins, ctx.finance, month, ctx.today, projectMonth(pay, ctx.checkins, ctx.today).projectedNet),
+      history: varianceHistory(pay, ctx.checkins, ctx.finance, ctx.today).map((v) => ({
+        label: format(parseISO(`${v.month}-01`), 'MMM'),
+        budget: v.budget === null ? null : Math.round(v.budget),
+        actual: Math.round(v.complete ? v.actual : v.projected),
+        v,
+      })),
+      pendingBank: varianceHistory(pay, ctx.checkins, ctx.finance, ctx.today, 12).filter((v) => v.bankPending !== null),
       todayGross: today ? grossFor(pay, today) : 0,
       todayHours: today ? paidHours(pay, today.workHours) : 0,
       payday: payday(month, pay.paydayOffset),
@@ -115,36 +120,13 @@ export function Earnings({ ctx }: { ctx: LifeContext }) {
           {daysToPay > 0 ? ` · in ${daysToPay} day${daysToPay === 1 ? '' : 's'}` : daysToPay === 0 ? ' · today' : ''}
           {!pay.paidSameMonth && ` (pays ${format(parseISO(`${workMonthPaidIn(d.month, false)}-01`), 'MMMM')}'s hours)`}
         </p>
-        {d.ratio.source === 'default' && <p className="text-[11px] text-warn mt-1">Take-home is an 80% estimate until you add a payslip.</p>}
+        {d.ratio.source === 'default' && <p className="text-[11px] text-warn mt-1">Take-home is an 80% estimate until you add a payslip (or set your pension % in Pay settings).</p>}
+        {d.ratio.source === 'estimate' && <p className="text-[11px] text-base-400 mt-1">Take-home estimated from UK tax, NI, your {pay.pensionPct ?? 0}% pension{pay.studentLoanPlan && pay.studentLoanPlan !== 'none' ? ' and student loan' : ''} — your first payslip replaces it.</p>}
       </Card>
 
-      <Card className="p-4">
-        <p className="text-sm font-semibold text-base-50">Where this month's money goes</p>
-        <div className="mt-2 text-xs flex flex-col gap-1">
-          <Row label="Expected take-home" value={gbp(d.safe.income)} />
-          {pay.recurring.map((r) => (
-            <Row key={r.id} label={`${r.label} (${ordinal(r.dayOfMonth)})`} value={`−${gbp(r.amount)}`} />
-          ))}
-          <Row label="Essential bills (latest snapshot)" value={`−${gbp(d.safe.bills)}`} />
-          <Row label={`Spent so far (${d.spent.source === 'bank' ? 'bank import' : d.spent.source === 'checkins' ? 'check-ins' : 'nothing logged'})`} value={`−${gbp(d.safe.spent)}`} />
-          <div className="border-t border-base-800 pt-1 mt-1">
-            <Row label="Left for the rest of the month" value={gbp(d.safe.left)} strong color={d.safe.left < 0 ? COLORS.danger : COLORS.accent} />
-          </div>
-        </div>
-        {d.safe.income <= 0 ? (
-          <p className="text-xs text-base-400 mt-2">Log hours in the check-in's Work card (or add this month's payslip) to see what's safe to spend.</p>
-        ) : (
-          <>
-            <p className={`text-sm font-semibold mt-2 ${d.safe.left < 0 ? 'text-danger' : 'text-accent'}`}>
-              {d.safe.perDay !== null &&
-                (d.safe.left >= 0 ? `Safe to spend: ${gbp2(d.safe.perDay)} / day for ${d.safe.daysLeft} days` : `Over by ${gbp(-d.safe.left)} — the gap comes from savings this month`)}
-            </p>
-            {d.safe.recurring > d.safe.income * 0.7 && (
-              <p className="text-[11px] text-base-400 mt-1">Recurring transfers take {Math.round((d.safe.recurring / Math.max(1, d.safe.income)) * 100)}% of expected take-home this month.</p>
-            )}
-          </>
-        )}
-      </Card>
+      <MonthPlanCard plan={d.plan} pay={pay} />
+
+      <BudgetCard history={d.history} pending={d.pendingBank} plan={d.plan} onSource={(month, src) => save({ spendSource: { ...(pay.spendSource ?? {}), [month]: src } })} />
 
       <Card className="p-4">
         <p className="text-sm font-semibold text-base-50">Weekly take-home</p>
@@ -155,7 +137,7 @@ export function Earnings({ ctx }: { ctx: LifeContext }) {
           <Stat label="Take-home / hour" value={gbp2(netHour)} sub={`£${rate.toFixed(2)} gross`} />
         </div>
         <p className="text-[11px] text-base-400 mt-3">
-          In hours of work: this month's spending so far = {fmtHours(hoursOfWork(d.safe.spent, pay, ctx.today))} · the GT3 RS = {fmtHours(hoursOfWork(ctx.profile.gt3rs.price, pay, ctx.today))}.
+          In hours of work: this month's spending so far = {fmtHours(hoursOfWork(d.plan.spending.actual, pay, ctx.today))} · the GT3 RS = {fmtHours(hoursOfWork(ctx.profile.gt3rs.price, pay, ctx.today))}.
         </p>
       </Card>
 
@@ -168,7 +150,7 @@ export function Earnings({ ctx }: { ctx: LifeContext }) {
         </div>
         <p className="text-[11px] text-base-500">
           Each payslip corrects that month's income and sharpens the take-home % (
-          {d.ratio.source === 'payslips' ? `${Math.round(d.ratio.ratio * 1000) / 10}% from ${d.ratio.count} payslip${d.ratio.count === 1 ? '' : 's'}` : 'using an 80% estimate'}
+          {d.ratio.source === 'payslips' ? `${Math.round(d.ratio.ratio * 1000) / 10}% from ${d.ratio.count} payslip${d.ratio.count === 1 ? '' : 's'}` : `using a ${Math.round(d.ratio.ratio * 100)}% estimate`}
           ).
         </p>
         {[...pay.payslips].reverse().map((p) => {
@@ -360,6 +342,10 @@ function PaySettingsPanel({ pay, today, save }: { pay: PaySettings; today: strin
   const [from, setFrom] = useState(today);
   const [offset, setOffset] = useState(String(pay.paydayOffset));
   const [brk, setBrk] = useState(String(pay.unpaidBreakMin ?? 0));
+  const [pen, setPen] = useState(pay.pensionPct == null ? '' : String(pay.pensionPct));
+  const [emp, setEmp] = useState(pay.employerPensionPct == null ? '' : String(pay.employerPensionPct));
+  const est = estimateNet(typicalMonthlyGross(pay, today), pay);
+  const dupPension = (pay.pensionPct ?? 0) > 0 ? pay.recurring.filter((x) => assetFor(x) === 'pension') : [];
   const [r, setR] = useState<RecurringTransfer>({
     id: '',
     label: '',
@@ -389,6 +375,44 @@ function PaySettingsPanel({ pay, today, save }: { pay: PaySettings; today: strin
           Set
         </Button>
       </div>
+      <p className="text-xs font-semibold text-base-200">Workplace pension & deductions</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Your pension (% of gross)">
+          <Input type="number" inputMode="decimal" placeholder="e.g. 8" value={pen} onChange={(e) => setPen(e.target.value)} onBlur={() => save({ pensionPct: pen.trim() === '' ? undefined : Math.max(0, Math.min(50, Number(pen) || 0)) })} />
+        </Field>
+        <Field label="Employer adds (% of gross)">
+          <Input type="number" inputMode="decimal" placeholder="e.g. 3" value={emp} onChange={(e) => setEmp(e.target.value)} onBlur={() => save({ employerPensionPct: emp.trim() === '' ? undefined : Math.max(0, Math.min(50, Number(emp) || 0)) })} />
+        </Field>
+      </div>
+      <Field label="Student loan plan">
+        <select
+          value={pay.studentLoanPlan ?? 'none'}
+          onChange={(e) => save({ studentLoanPlan: e.target.value as PaySettings['studentLoanPlan'] })}
+          className="h-11 rounded-xl bg-base-850 border border-base-700 px-3 text-sm text-base-50"
+        >
+          <option value="none">None / not sure</option>
+          <option value="plan1">Plan 1</option>
+          <option value="plan2">Plan 2 (England/Wales, started 2012–2023)</option>
+          <option value="plan4">Plan 4 (Scotland)</option>
+          <option value="plan5">Plan 5 (started 2023 onwards)</option>
+        </select>
+      </Field>
+      {est.gross > 0 && (
+        <p className="text-[11px] text-base-400 -mt-1">
+          Typical month ({gbp(est.gross)} gross at 37.5 h/week): pension −{gbp(est.pension)}, tax −{gbp(est.tax)}, NI −{gbp(est.ni)}
+          {est.studentLoan > 0 && `, student loan −${gbp(est.studentLoan)}`} → take-home ≈ {gbp(est.net)}. Used until your first payslip.
+        </p>
+      )}
+      {dupPension.map((x) => (
+        <div key={x.id} className="rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs">
+          <p className="text-base-100">
+            "{x.label}" also adds £{x.amount.toLocaleString()}/month to your pension pot. Now that your {pay.pensionPct}% is worked out from your pay, keeping both would count it twice.
+          </p>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={() => save({ recurring: pay.recurring.filter((y) => y.id !== x.id) })}>
+            Remove "{x.label}"
+          </Button>
+        </div>
+      ))}
       <Field label="Unpaid break per shift (minutes, taken off shifts over 6h)">
         <Input type="number" inputMode="numeric" value={brk} onChange={(e) => setBrk(e.target.value)} onBlur={() => save({ unpaidBreakMin: Math.max(0, Math.min(120, Number(brk) || 0)) })} />
       </Field>
@@ -492,5 +516,127 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <label className="text-[11px] font-medium text-base-400">{label}</label>
       {children}
     </div>
+  );
+}
+
+function MonthPlanCard({ plan, pay }: { plan: MonthPlan; pay: PaySettings }) {
+  const v = plan.spending;
+  const spendLabel =
+    v.budget === null
+      ? `Spending (${v.source === 'bank' ? 'bank' : 'tracked'}, projected)`
+      : v.over
+        ? `Spending — over budget, using actual${v.complete ? '' : ' (projected)'}`
+        : `Spending — budget${v.budgetFallback ? ' (essential spending until you set one)' : ''}`;
+  return (
+    <Card className="p-4">
+      <p className="text-sm font-semibold text-base-50">This month's plan</p>
+      <div className="mt-2 text-xs flex flex-col gap-1">
+        <Row label={`Take-home (${plan.incomeSource === 'payslip' ? 'payslip' : 'on pace'})`} value={gbp(plan.income)} />
+        {pay.recurring
+          .filter((r) => !r.fromSalary)
+          .map((r) => (
+            <Row key={r.id} label={`${r.label} (${ordinal(r.dayOfMonth)})`} value={`−${gbp(r.amount)}`} />
+          ))}
+        <Row label={spendLabel} value={`−${gbp(v.used)}`} />
+        <div className="border-t border-base-800 pt-1 mt-1">
+          <Row label={plan.surplus >= 0 ? 'Surplus → moves to Cash at month end' : 'Shortfall → comes out of Cash'} value={gbp(plan.surplus)} strong color={plan.surplus < 0 ? COLORS.danger : COLORS.accent} />
+        </div>
+      </div>
+      {plan.income <= 0 && <p className="text-xs text-base-400 mt-2">Log hours in the check-in's Work card (or add this month's payslip) to see the plan.</p>}
+      {(pay.pensionPct ?? 0) > 0 && <p className="text-[11px] text-base-500 mt-2">Your {pay.pensionPct}% pension is taken before take-home, so it isn't listed here — it's added to your pension pot on payday.</p>}
+    </Card>
+  );
+}
+
+function BudgetCard({ history, pending, plan, onSource }: { history: { label: string; budget: number | null; actual: number; v: Variance }[]; pending: Variance[]; plan: MonthPlan; onSource: (month: string, src: 'bank' | 'tracked') => void }) {
+  const v = plan.spending;
+  const pct = v.budget ? Math.min(1, v.actual / v.budget) : 0;
+  const pace = v.budgetToDate;
+  return (
+    <Card className="p-4 flex flex-col gap-2">
+      <p className="text-sm font-semibold text-base-50">Budget vs actual</p>
+      {v.budget === null ? (
+        <p className="text-xs text-base-400">Set a monthly spending budget in your finance snapshot to compare against what you spend.</p>
+      ) : (
+        <>
+          <div className="flex items-baseline justify-between text-xs">
+            <span className="text-base-300">
+              Spent {gbp(v.actual)} of {gbp(v.budget)} ({v.source === 'bank' ? 'bank statement' : `tracked on ${v.trackedDays} days`})
+            </span>
+            <span className={v.over ? 'text-danger font-semibold' : 'text-accent font-semibold'}>{v.over ? 'Over' : 'Under'}</span>
+          </div>
+          <div className="h-2 rounded-full bg-base-800 overflow-hidden" role="progressbar" aria-label="Budget used" aria-valuenow={Math.round(pct * 100)} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full rounded-full" style={{ width: `${pct * 100}%`, background: v.over ? COLORS.danger : COLORS.accent }} />
+          </div>
+          <div className="grid grid-cols-3 gap-2 mt-1">
+            <Stat label="To date" value={pace === null ? '—' : gbp(pace)} sub={`day ${v.elapsed}/${v.daysInMonth}`} />
+            <Stat label="Projected" value={gbp(v.projected)} sub={v.complete ? 'final' : v.trackedDays < 3 && v.source === 'tracked' ? 'needs 3+ days' : 'this pace'} />
+            <Stat label="Variance" value={v.variance === null ? '—' : `${v.variance > 0 ? '+' : '−'}${gbp(Math.abs(v.variance))}`} sub={v.variance === null ? '' : v.variance > 0 ? 'over' : 'under'} />
+          </div>
+          {v.perDayLeft !== null && <p className="text-sm font-semibold text-accent">Left to spend: {gbp2(v.perDayLeft)} / day</p>}
+          {v.over && <p className="text-xs text-danger">On pace to overspend by {gbp(v.variance ?? 0)} — the plan above uses your actual spending, not the budget.</p>}
+        </>
+      )}
+
+      {pending.map((p) => (
+        <div key={p.month} className="rounded-xl border border-info/40 bg-info/10 p-3 text-xs">
+          <p className="text-base-50 font-semibold">{format(parseISO(`${p.month}-01`), 'MMMM')}: bank statement shows {gbp(p.bankPending!)} spent</p>
+          <p className="text-base-300 mt-0.5">
+            You tracked {gbp(p.tracked)}. Replace the tracked figure with the bank's actual spending?
+          </p>
+          <div className="flex gap-2 mt-2">
+            <Button size="sm" onClick={() => onSource(p.month, 'bank')}>
+              Use bank figures
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => onSource(p.month, 'tracked')}>
+              Keep tracked
+            </Button>
+          </div>
+        </div>
+      ))}
+
+      {history.length > 0 && (
+        <>
+          <p className="text-xs font-semibold text-base-200 mt-2">Budget vs actual by month</p>
+          <ResponsiveContainer width="100%" height={170}>
+            <BarChart data={history} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={2}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1c1d23" vertical={false} />
+              <XAxis dataKey="label" tick={{ fill: '#6b6d7a', fontSize: 11 }} tickLine={false} axisLine={{ stroke: '#24252c' }} />
+              <YAxis tick={{ fill: '#6b6d7a', fontSize: 11 }} tickLine={false} axisLine={false} width={44} tickFormatter={(x: number) => (x >= 1000 ? `£${Math.round(x / 100) / 10}k` : `£${x}`)} />
+              <Tooltip
+                contentStyle={{ background: '#17181d', border: '1px solid #24252c', borderRadius: 12, fontSize: 12, color: '#e1e2e6' }}
+                labelStyle={{ color: '#93949f' }}
+                cursor={{ fill: 'rgba(255,255,255,0.03)' }}
+                formatter={(x, name) => [gbp(Number(x)), name]}
+              />
+              <Bar dataKey="budget" name="Budget" fill={SERIES[0]} radius={[4, 4, 0, 0]} maxBarSize={18} />
+              <Bar dataKey="actual" name="Actual (this month: projected)" fill={SERIES[1]} radius={[4, 4, 0, 0]} maxBarSize={18} />
+            </BarChart>
+          </ResponsiveContainer>
+          <div className="flex flex-wrap gap-3">
+            {[
+              ['Budget', SERIES[0]],
+              ['Actual (this month projected)', SERIES[1]],
+            ].map(([l, c]) => (
+              <span key={l} className="flex items-center gap-1.5 text-[11px] text-base-400">
+                <span className="h-2 w-2 rounded-full" style={{ background: c }} />
+                {l}
+              </span>
+            ))}
+          </div>
+          <div className="flex flex-col gap-1 mt-1">
+            {history.map((h) => (
+              <div key={h.label} className="flex justify-between text-[11px]">
+                <span className="text-base-400">{h.label}</span>
+                <span className="text-base-300 tabular-nums">
+                  {h.budget === null ? 'no budget' : `${h.actual > h.budget ? '+' : '−'}${gbp(Math.abs(h.actual - h.budget))} (${Math.round(((h.actual - h.budget) / Math.max(1, h.budget)) * 100)}%)`}
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="text-[10px] text-base-500">Tracked = "spent today" in the check-in plus weekly totals at the money check. Untracked days aren't counted as £0 when projecting.</p>
+    </Card>
   );
 }

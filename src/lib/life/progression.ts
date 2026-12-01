@@ -268,14 +268,14 @@ export function recommendMode(ctx: LifeContext, plan: Partial<WeekPlan> | undefi
     (plan?.expectedStress == null || plan.expectedStress <= 2);
 
   if (hpReady && recentModes[0] === 'high' && recentModes[1] === 'high') {
-    return { mode: 'normal', reasons: ['Two High-Performance weeks in a row — take a planned Normal week before pushing again.'] };
+    return { mode: 'normal', reasons: ['Two Optimal weeks in a row — take a planned Normal week before pushing again.'] };
   }
   if (hpReady) {
     return {
       mode: 'high',
       reasons: [
         `Last week: ${Math.round(adherence * 100)}% adherence, ${w1!.metrics.avgSleep!.toFixed(1)}h sleep, energy ${w1!.metrics.avgEnergy!.toFixed(1)}/5, low stress, light week ahead.`,
-        'High-Performance Mode adds one scheduled day to training/study/nutrition habits. Minimums still count.',
+        'Optimal Mode adds one scheduled day to training/study/nutrition habits. Minimums still count.',
       ],
     };
   }

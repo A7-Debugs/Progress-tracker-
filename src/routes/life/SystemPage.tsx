@@ -14,6 +14,7 @@ import { AWARENESS_DAYS, CALORIE_BANDS, CALORIE_OFFSETS, DEFAULT_PER_KG, GOAL_LA
 import { Button } from '@/components/ui/Button';
 import { TIER_LABELS } from '@/lib/life/defaults';
 import { HabitEditor } from './HabitEditor';
+import { PHASE_LABEL } from '@/lib/life/bodycomp';
 import { UnlockRoadmap } from '@/components/life/UnlockRoadmap';
 import type { CalorieGoal, Domain, LifeProfile, Mode } from '@/lib/life/types';
 
@@ -62,7 +63,7 @@ export default function SystemPage() {
               onClick={() => setViewMode(m)}
               className={`h-9 rounded-xl text-xs font-semibold border ${mode === m ? 'bg-accent text-base-950 border-accent' : 'bg-base-850 text-base-300 border-base-700'}`}
             >
-              {m === 'high' ? 'High-Perf' : m[0].toUpperCase() + m.slice(1)}
+              {m === 'high' ? 'Optimal' : m[0].toUpperCase() + m.slice(1)}
             </button>
           ))}
         </div>
@@ -108,7 +109,7 @@ export default function SystemPage() {
         <Card className="p-4 text-xs text-base-300 flex flex-col gap-2">
           <p><span className="text-warn font-semibold">Minimum Mode</span> — stressful/busy weeks. Reduced frequencies and thresholds (training still holds at 3 short full-body sessions); habits unlocked after Level 1 pause (except connection). Recommended when work ≥ 55h, stress ≥ 4/5, last week's sleep &lt; 6.5h, or two softer warning signs.</p>
           <p><span className="text-base-100 font-semibold">Normal Mode</span> — the standard routine for your level.</p>
-          <p><span className="text-info font-semibold">High-Performance Mode</span> — one extra scheduled day for training, study, protein, planning, reading, mobility. Only when last week was ≥ 85% with ≥ 7.3h sleep, energy ≥ 3.8, low stress and a light week ahead. Never more than 2 weeks in a row.</p>
+          <p><span className="text-info font-semibold">Optimal Mode</span> — one extra scheduled day for training, study, protein, planning, reading, mobility. Only when last week was ≥ 85% with ≥ 7.3h sleep, energy ≥ 3.8, low stress and a light week ahead. Never more than 2 weeks in a row.</p>
         </Card>
 
         <SectionTitle>How scores are calculated</SectionTitle>
@@ -217,6 +218,9 @@ function NutritionPanel({ ctx }: { ctx: LifeContext }) {
 
   return (
     <div className="flex flex-col gap-3">
+      <a href="#/nutrition" className="rounded-xl border border-accent/30 bg-accent-bg/30 p-3 text-xs text-base-100">
+        {profile.nutritionPhase ? `Phase: ${PHASE_LABEL[profile.nutritionPhase.phase]} — calories, macros and progress →` : 'Set a cut, recomp or clean bulk phase for suggested calories and macros →'}
+      </a>
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm text-base-100">Protein targets from bodyweight</p>

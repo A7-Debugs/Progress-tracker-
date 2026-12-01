@@ -29,11 +29,61 @@ export function grossFor(pay: PaySettings | undefined, c: Pick<DailyCheckin, 'da
   return round2(paidHours(pay, c.workHours) * rateOn(pay, c.date) * (c.rateMultiplier ?? 1));
 }
 
-/** Take-home ÷ gross, averaged over the last 3 payslips (or the default until one is entered). */
-export function takeHomeRatio(pay: PaySettings | undefined): { ratio: number; source: 'payslips' | 'default'; count: number } {
+// UK 2025/26 rates (England). Only used until your first payslip replaces the estimate.
+const UK = { personalAllowance: 12570, basicTop: 50270, basicRate: 0.2, higherRate: 0.4, niMain: 0.08, niUpper: 0.02 };
+const SL_THRESHOLD: Record<NonNullable<PaySettings['studentLoanPlan']>, number> = { none: Infinity, plan1: 26065, plan2: 28470, plan4: 32745, plan5: 25000 };
+
+export interface NetEstimate {
+  gross: number;
+  pension: number;
+  tax: number;
+  ni: number;
+  studentLoan: number;
+  net: number;
+}
+
+/**
+ * Monthly take-home from gross. The pension is taken from gross before tax (a "net pay arrangement",
+ * the usual workplace set-up), so it also reduces income tax; NI and student loan are on full gross.
+ */
+export function estimateNet(monthlyGross: number, pay: PaySettings | undefined): NetEstimate {
+  const g = Math.max(0, monthlyGross);
+  const pension = round2(g * ((pay?.pensionPct ?? 0) / 100));
+  const pa = UK.personalAllowance / 12;
+  const basicBand = (UK.basicTop - UK.personalAllowance) / 12;
+  const taxable = Math.max(0, g - pension - pa);
+  const tax = round2(Math.min(taxable, basicBand) * UK.basicRate + Math.max(0, taxable - basicBand) * UK.higherRate);
+  const niable = Math.max(0, g - pa);
+  const ni = round2(Math.min(niable, basicBand) * UK.niMain + Math.max(0, niable - basicBand) * UK.niUpper);
+  const slT = SL_THRESHOLD[pay?.studentLoanPlan ?? 'none'] / 12;
+  const studentLoan = round2(Math.max(0, g - slT) * 0.09);
+  return { gross: round2(g), pension, tax, ni, studentLoan, net: round2(g - pension - tax - ni - studentLoan) };
+}
+
+/** A typical month's gross (37.5 h/week at today's rate) — used to turn the estimate into a ratio. */
+export const typicalMonthlyGross = (pay: PaySettings | undefined, date: string) => (rateOn(pay, date) * 37.5 * 52) / 12;
+
+/**
+ * Take-home ÷ gross: the average of your last 3 payslips; before any payslip, a UK tax/NI/pension/student-loan
+ * estimate once your pension % is set; otherwise 80%.
+ */
+export function takeHomeRatio(pay: PaySettings | undefined, date = new Date().toISOString().slice(0, 10)): { ratio: number; source: 'payslips' | 'estimate' | 'default'; count: number } {
   const slips = [...(pay?.payslips ?? [])].filter((p) => p.gross > 0 && p.net > 0).sort((a, b) => a.month.localeCompare(b.month)).slice(-3);
-  if (!slips.length) return { ratio: DEFAULT_TAKE_HOME, source: 'default', count: 0 };
-  return { ratio: slips.reduce((a, p) => a + p.net / p.gross, 0) / slips.length, source: 'payslips', count: slips.length };
+  if (slips.length) return { ratio: slips.reduce((a, p) => a + p.net / p.gross, 0) / slips.length, source: 'payslips', count: slips.length };
+  if (pay?.pensionPct != null || (pay?.studentLoanPlan && pay.studentLoanPlan !== 'none')) {
+    const g = typicalMonthlyGross(pay, date);
+    if (g > 0) return { ratio: estimateNet(g, pay).net / g, source: 'estimate', count: 0 };
+  }
+  return { ratio: DEFAULT_TAKE_HOME, source: 'default', count: 0 };
+}
+
+/** Pension paid in for a month's pay: yours (payslip figure if entered) + your employer's %. */
+export function pensionForMonth(pay: PaySettings | undefined, checkins: DailyCheckin[], month: string): { employee: number; employer: number; total: number } {
+  const slip = pay?.payslips.find((p) => p.month === month);
+  const gross = slip?.gross ?? monthEarnings(pay, checkins, month).gross;
+  const employee = slip?.pension ?? round2(gross * ((pay?.pensionPct ?? 0) / 100));
+  const employer = round2(gross * ((pay?.employerPensionPct ?? 0) / 100));
+  return { employee, employer, total: round2(employee + employer) };
 }
 
 const isWeekday = (d: Date) => d.getDay() !== 0 && d.getDay() !== 6;

@@ -1,5 +1,6 @@
 import { addMonths, endOfMonth, format, parseISO } from 'date-fns';
 import type { AssetKey, FinanceSnapshot, PaySettings, RecurringTransfer } from './types';
+import type { ExtraContribution } from './budget';
 
 /**
  * Balances between snapshots: your last snapshot + every recurring transfer since (Cyprus build, investing, pension…).
@@ -78,28 +79,49 @@ export interface LiveBalances {
   added: number;
 }
 
-/** Today's estimated balances: latest snapshot + transfers made since the end of its month. */
-export function liveBalances(finance: FinanceSnapshot[], pay: PaySettings | undefined, today: string): LiveBalances {
+/**
+ * Today's estimated balances: latest snapshot + transfers made since the end of its month, plus `extras`
+ * (pension from pay, month-end surplus into Cash) dated after it.
+ */
+export function liveBalances(finance: FinanceSnapshot[], pay: PaySettings | undefined, today: string, extras: ExtraContribution[] = []): LiveBalances {
   const last = finance[finance.length - 1];
   const since = last ? monthEnd(last.month) : null;
   const contrib = since ? contributionsBetween(pay, since, today) : [];
+  const ex = since ? extras.filter((e) => e.date > since && e.date <= today) : [];
   const rows = ASSET_KEYS.map((key) => {
     const snapshot = last ? assetValue(last, key) : 0;
     const mine = contrib.filter((c) => c.asset === key);
-    const added = mine.reduce((a, c) => a + c.amount, 0);
-    return { key, snapshot, added, now: snapshot + added, sources: mine.map((c) => `${c.transfer.label} ×${c.count}`) };
+    const mineEx = ex.filter((e) => e.asset === key);
+    const added = mine.reduce((a, c) => a + c.amount, 0) + mineEx.reduce((a, e) => a + e.amount, 0);
+    return {
+      key,
+      snapshot,
+      added: Math.round(added * 100) / 100,
+      now: Math.round((snapshot + added) * 100) / 100,
+      sources: [...mine.map((c) => `${c.transfer.label} ×${c.count}`), ...mineEx.map((e) => `${e.label} £${Math.round(e.amount).toLocaleString()}`)],
+    };
   }).filter((r) => r.snapshot !== 0 || r.added !== 0);
   return { asOf: last?.month ?? null, rows, total: rows.reduce((a, r) => a + r.now, 0), added: rows.reduce((a, r) => a + r.added, 0) };
 }
 
-/** Balances for a new snapshot month: carried from the previous snapshot + transfers up to the end of that month. */
-export function carriedBalances(prev: FinanceSnapshot, pay: PaySettings | undefined, month: string): { values: Partial<Record<AssetKey, number>>; notes: Partial<Record<AssetKey, string>> } {
-  const contrib = contributionsBetween(pay, monthEnd(prev.month), monthEnd(month));
+/** Balances for a new snapshot month: carried from the previous snapshot + transfers and extras up to the end of that month. */
+export function carriedBalances(
+  prev: FinanceSnapshot,
+  pay: PaySettings | undefined,
+  month: string,
+  extras: ExtraContribution[] = [],
+): { values: Partial<Record<AssetKey, number>>; notes: Partial<Record<AssetKey, string>> } {
+  const from = monthEnd(prev.month);
+  const to = monthEnd(month);
+  const items = [
+    ...contributionsBetween(pay, from, to).map((c) => ({ asset: c.asset, amount: c.amount, label: c.transfer.label })),
+    ...extras.filter((e) => e.date > from && e.date <= to).map((e) => ({ asset: e.asset, amount: e.amount, label: e.label })),
+  ];
   const values: Partial<Record<AssetKey, number>> = {};
   const notes: Partial<Record<AssetKey, string>> = {};
-  for (const c of contrib) {
+  for (const c of items) {
     values[c.asset] = (values[c.asset] ?? prev[c.asset] ?? 0) + c.amount;
-    notes[c.asset] = `${notes[c.asset] ? notes[c.asset] + ' + ' : ''}${c.transfer.label} £${c.amount.toLocaleString()}`;
+    notes[c.asset] = `${notes[c.asset] ? notes[c.asset] + ' + ' : ''}${c.label} ${c.amount < 0 ? '−' : ''}£${Math.abs(Math.round(c.amount)).toLocaleString()}`;
   }
   return { values, notes };
 }

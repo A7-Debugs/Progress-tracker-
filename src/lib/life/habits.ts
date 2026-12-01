@@ -32,7 +32,7 @@ export interface HabitSpec {
   targets: Record<Level, LevelTarget>;
   /** Minimum Mode override. `null` = paused (not scored) during Minimum Mode. */
   minimumMode: LevelTarget | null;
-  /** Extra scheduled days per week in High-Performance Mode. */
+  /** Extra scheduled days per week in Optimal Mode. */
   highBump: number;
   redesign: { smaller: string; environment: string; trigger: string };
   /** Custom habits: scored from this date. */
@@ -712,7 +712,7 @@ export const LEVELS: { level: Level; name: string; summary: string; unlocks: Hab
   { level: 2, name: 'Consistency', summary: 'Train 4x/week, slightly longer study blocks, add 2 pages of reading. Optional: caffeine cut-off, mindful news.', unlocks: ['read'] },
   { level: 3, name: 'Momentum', summary: '45-minute study minimum, 8k steps, add mobility/prehab. Optional: Zone 2, fermented food.', unlocks: ['mobility'] },
   { level: 4, name: 'Expansion', summary: 'Hour-long deep work, add relationships and an evening screen shutdown. Optional: time in nature.', unlocks: ['connect', 'shutdown'] },
-  { level: 5, name: 'High Performance', summary: '5 training days, 6 study days, protein daily, add journaling. Optional: deliberate cold.', unlocks: ['journal'] },
+  { level: 5, name: 'Peak', summary: '5 training days, 6 study days, protein daily, add journaling. Optional: deliberate cold.', unlocks: ['journal'] },
   { level: 6, name: 'Elite Lifestyle', summary: 'Sustained high standards on autopilot. Elite means durable, not more.', unlocks: [] },
 ];
 
@@ -731,7 +731,7 @@ export const DOMAIN_LABELS: Record<Domain, string> = {
 export const MODE_LABELS: Record<Mode, string> = {
   minimum: 'Minimum Mode',
   normal: 'Normal Mode',
-  high: 'High-Performance Mode',
+  high: 'Optimal Mode',
 };
 
 /** Is the habit part of the system? Calories unlock by protein consistency (profile.calorie.unlockedAt), everything else by level. */

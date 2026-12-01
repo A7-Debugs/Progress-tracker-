@@ -29,6 +29,7 @@ import CheckIn from '@/routes/life/CheckIn';
 import Review from '@/routes/life/Review';
 import Trends from '@/routes/life/Trends';
 import HealthAnalytics from '@/routes/life/HealthAnalytics';
+import Nutrition from '@/routes/life/Nutrition';
 import CareerAnalytics from '@/routes/life/CareerAnalytics';
 import Finance from '@/routes/life/Finance';
 import Goals from '@/routes/life/Goals';
@@ -62,6 +63,7 @@ export default function App() {
             <Route path="/review" element={<Review />} />
             <Route path="/trends" element={<Trends />} />
             <Route path="/health" element={<HealthAnalytics />} />
+            <Route path="/nutrition" element={<Nutrition />} />
             <Route path="/career" element={<CareerAnalytics />} />
             <Route path="/finance" element={<Finance />} />
             <Route path="/goals" element={<Goals />} />

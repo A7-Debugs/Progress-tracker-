@@ -581,10 +581,10 @@ export function detectGaming(ctx: LifeContext): Flag[] {
       });
   }
 
-  // 13. High-Performance Mode every week
+  // 13. Optimal Mode every week
   const hp = pastWeeks(ctx, 4).filter((w) => ctx.planByWeek.get(w.start)?.mode === 'high').length;
   if (hp >= 3)
-    flags.push({ title: 'High-Performance Mode is becoming the default', body: `${hp} of the last 4 weeks were High-Performance. It's meant to be occasional — schedule a Normal week.` });
+    flags.push({ title: 'Optimal Mode is becoming the default', body: `${hp} of the last 4 weeks were Optimal Mode. It's meant to be occasional — schedule a Normal week.` });
 
   return flags;
 }
