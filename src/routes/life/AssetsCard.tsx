@@ -3,7 +3,8 @@ import { format, parseISO } from 'date-fns';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card } from '@/components/ui/Card';
 import { NoData } from '@/components/life/Visuals';
-import { ASSET_GROUPS, ASSET_LABELS, assetValue, liveBalances } from '@/lib/life/assets';
+import { ASSET_GROUPS, ASSET_LABELS, assetValue, liveBalances, monthEnd } from '@/lib/life/assets';
+import { payContributions } from '@/lib/life/budget';
 import type { LifeContext } from '@/lib/life/engine';
 
 /** Categorical slots 1–5 (validated for CVD separation and contrast on the dark surface). */
@@ -15,7 +16,9 @@ const short = (x: number) => (Math.abs(x) >= 1000 ? `£${Math.round(x / 1000)}k`
 export function AssetsCard({ ctx }: { ctx: LifeContext }) {
   const pay = ctx.profile.pay;
   const d = useMemo(() => {
-    const live = liveBalances(ctx.finance, pay, ctx.today);
+    const last = ctx.finance[ctx.finance.length - 1];
+    const extras = last ? payContributions(pay, ctx.checkins, ctx.finance, monthEnd(last.month), ctx.today, ctx.today) : [];
+    const live = liveBalances(ctx.finance, pay, ctx.today, extras);
     const rows = ctx.finance.slice(-6).map((f) => {
       const p: Record<string, string | number> = { label: format(parseISO(`${f.month}-01`), 'MMM yy') };
       for (const g of ASSET_GROUPS) p[g.key] = Math.max(0, Math.round(g.keys.reduce((a, k) => a + assetValue(f, k), 0)));
@@ -35,7 +38,7 @@ export function AssetsCard({ ctx }: { ctx: LifeContext }) {
     <Card className="p-4">
       <p className="text-sm font-semibold text-base-50">Your assets now</p>
       <p className="text-[11px] text-base-500">
-        {format(parseISO(`${d.live.asOf}-01`), 'MMMM')} snapshot + recurring transfers since. Growth and falls in value only show when you update the snapshot.
+        {format(parseISO(`${d.live.asOf}-01`), 'MMMM')} snapshot + recurring transfers, pension from your pay and each month's surplus (into Cash) since. Market growth only shows when you update the snapshot.
       </p>
       <div className="mt-3 flex flex-col gap-2">
         {d.live.rows.map((r) => (

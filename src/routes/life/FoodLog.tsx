@@ -15,6 +15,7 @@ import { Ring, SectionTitle } from '@/components/life/Visuals';
 import { COLORS } from '@/components/life/colors';
 import { useLife } from '@/lib/life/useLife';
 import { addDaysStr, calorieTargetOn } from '@/lib/life/engine';
+import { PHASE_LABEL } from '@/lib/life/bodycomp';
 import { CALORIE_BANDS, PORTION_GUIDES, currentExpenditure, proteinTargets } from '@/lib/life/nutrition';
 import type { FoodItem, FoodLog } from '@/lib/life/types';
 import { cn } from '@/lib/cn';
@@ -143,6 +144,9 @@ export default function FoodLogPage() {
               <p className="text-[11px] text-base-500 mt-0.5">
                 {targets.source === 'bodyweight' ? `From ${targets.weight}kg × ${perKg.min} / ${perKg.ideal} g/kg` : 'Manual targets (The System → Nutrition)'}
               </p>
+              <a href="#/nutrition" className="text-[11px] text-accent mt-0.5 inline-block">
+                {ctx.profile.nutritionPhase ? `${PHASE_LABEL[ctx.profile.nutritionPhase.phase]} phase · macros & progress →` : 'Set a cut / recomp / bulk phase →'}
+              </a>
               {(calUnlocked || calories !== null) && (
                 <p className="text-xs text-base-200 mt-2">
                   {calories === null ? 'No calories logged' : `${calories.toLocaleString()} kcal`}

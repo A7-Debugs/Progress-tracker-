@@ -16,8 +16,9 @@ import { useLife } from '@/lib/life/useLife';
 import { derive, emergencyFundMonths, fiStatus, gt3rsReadiness, looksDoubleCounted } from '@/lib/life/finance';
 import { AlertTriangle } from 'lucide-react';
 import type { AssetKey, FinanceSnapshot, LifeProfile } from '@/lib/life/types';
-import { monthEarnings, spentInMonth } from '@/lib/life/earnings';
-import { carriedBalances, monthContributions } from '@/lib/life/assets';
+import { monthEarnings, pensionForMonth } from '@/lib/life/earnings';
+import { carriedBalances, monthContributions, monthEnd } from '@/lib/life/assets';
+import { payContributions, varianceFor } from '@/lib/life/budget';
 import { AssetsCard } from './AssetsCard';
 import { Earnings } from './Earnings';
 
@@ -32,6 +33,7 @@ const FIELDS: { key: NumKey; label: string; hint: string; group: 'flow' | 'asset
   { key: 'netIncome', label: 'Net income', hint: 'Take-home pay this month', group: 'flow' },
   { key: 'spending', label: 'Total spending', hint: 'Everything spent (excl. investing)', group: 'flow' },
   { key: 'essentialSpending', label: 'Essential spending', hint: 'Housing, bills, food, transport', group: 'flow' },
+  { key: 'budget', label: 'Spending budget', hint: 'What you plan to spend a month (not Cyprus or investing) — compared with actual', group: 'flow' },
   { key: 'housingCost', label: 'Rent / mortgage payment', hint: 'Monthly housing cost', group: 'flow' },
   { key: 'invested', label: 'Invested this month', hint: 'ISA, pension top-ups, etc.', group: 'flow' },
   { key: 'propertyContribution', label: 'Property contributions', hint: 'Overpayments, deposit saving, BTL costs', group: 'flow' },
@@ -103,17 +105,20 @@ export default function Finance() {
     if (earn.payslip) out.netIncome = { value: earn.payslip.net, text: 'from your payslip' };
     else if (earn.hours > 0) out.netIncome = { value: Math.round(earn.estNet), text: `${earn.hours.toFixed(1)} h logged × rate × take-home % (add the payslip for the exact figure)` };
     const mc = monthContributions(pay, month);
+    const pen = pensionForMonth(pay, ctx!.checkins, month).total;
     if (mc.property > 0) out.propertyContribution = { value: mc.property, text: 'recurring property transfers this month' };
-    if (mc.invested > 0) out.invested = { value: mc.invested, text: 'recurring investing + pension transfers this month' };
+    if (mc.invested + pen > 0)
+      out.invested = { value: Math.round(mc.invested + pen), text: `recurring investing${pen > 0 ? ` + £${Math.round(pen)} pension from pay` : ''} this month` };
+    const v = varianceFor(pay, ctx!.checkins, ctx!.finance, month, todayStr());
+    if (v.actual > 0 && (isNew || v.source === 'bank'))
+      out.spending = { value: Math.round(v.actual), text: v.source === 'bank' ? 'bank statement total' : `tracked in check-ins (${v.trackedDays} days)` };
     // Balances grow by the transfers made since the previous snapshot (market moves: update from your apps).
     const prev = ctx!.finance.filter((f) => f.month < month).pop();
     if (isNew && prev) {
-      const cb = carriedBalances(prev, pay, month);
+      const extras = payContributions(pay, ctx!.checkins, ctx!.finance, monthEnd(prev.month), monthEnd(month), todayStr());
+      const cb = carriedBalances(prev, pay, month, extras);
       for (const [k, v] of Object.entries(cb.values) as [AssetKey, number][]) out[k] = { value: Math.round(v), text: `${format(parseISO(`${prev.month}-01`), 'MMM')} balance + ${cb.notes[k]} — check against your app` };
     }
-    const spent = spentInMonth(ctx!.checkins, pay?.bankMonths ?? [], month);
-    if (spent.source !== 'none')
-      out.spending = { value: Math.round(spent.amount), text: spent.source === 'bank' ? 'bank import (transfers & Cyprus left out)' : 'spending entered at check-ins — check it covers the whole month' };
     return out;
   }
 

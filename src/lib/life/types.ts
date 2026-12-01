@@ -106,6 +106,8 @@ export interface FinanceSnapshot {
   netIncome: number | null; // take-home this month
   spending: number | null; // total spending this month
   essentialSpending: number | null; // rent/mortgage, bills, food, transport
+  /** Planned spending for the month (everything you expect to spend, excluding recurring transfers). */
+  budget?: number | null;
   housingCost: number | null; // rent or mortgage payment
   invested: number | null; // contributions to investments/pension this month
   propertyContribution?: number | null; // mortgage overpayments / deposit saving / BTL costs this month
@@ -153,6 +155,35 @@ export interface FoodLog {
 }
 
 export type CalorieGoal = 'cut' | 'maintain' | 'bulk';
+
+/** Body-composition phase: cut (lose fat), clean bulk (gain muscle), recomp (both, slowly), maintain. */
+export type BodyPhase = 'cut' | 'recomp' | 'bulk' | 'maintain';
+
+export interface BodyStats {
+  sex: 'male' | 'female';
+  birthYear: number;
+  heightCm: number;
+  /** Optional body-fat % (enables the lean-mass formula). */
+  bodyFatPct?: number | null;
+}
+
+export interface NutritionPhase {
+  phase: BodyPhase;
+  from: string;
+  startWeight: number | null;
+  /** kcal added to / taken from the calculated target (accepted suggestions or your own tweak). */
+  kcalAdjust: number;
+  /** Your own macros instead of the calculated ones. */
+  custom?: { kcal: number; protein: number; fat: number } | null;
+}
+
+export interface PhaseRecord {
+  phase: BodyPhase;
+  from: string;
+  to: string;
+  startWeight: number | null;
+  endWeight: number | null;
+}
 
 export interface CalorieSettings {
   /** Date calorie tracking was unlocked (awareness phase starts). */
@@ -272,6 +303,14 @@ export interface PaySettings {
   bankMonths: BankMonth[];
   /** Unpaid break per shift (minutes), taken off shifts longer than 6 hours — so you can log clock-in to clock-out time. */
   unpaidBreakMin?: number;
+  /** Your workplace pension contribution, % of gross, deducted before take-home. */
+  pensionPct?: number;
+  /** What your employer adds on top, % of gross (goes into the pot, not your pay). */
+  employerPensionPct?: number;
+  /** UK student loan plan, for the take-home estimate before payslips. */
+  studentLoanPlan?: 'none' | 'plan1' | 'plan2' | 'plan4' | 'plan5';
+  /** Per month: use the bank-statement total ('bank') or what you tracked in check-ins ('tracked'). */
+  spendSource?: Record<string, 'bank' | 'tracked'>;
 }
 
 export interface GoalNode {
@@ -318,6 +357,9 @@ export interface LifeProfile {
   pay?: PaySettings;
   /** One-off data migrations already applied (by name). */
   migrations?: string[];
+  body?: BodyStats;
+  nutritionPhase?: NutritionPhase;
+  phaseHistory?: PhaseRecord[];
   /** Optional unlocked habits you've added, with the date they start being scored. */
   optIn?: Partial<Record<HabitId, string>>;
   pausedHabits: HabitId[];

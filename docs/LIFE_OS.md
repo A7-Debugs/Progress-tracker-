@@ -89,7 +89,7 @@ Everything else is calculated. Unlogged past days count as misses, because misse
 | 2 | Consistency | Train 4x/week, 30-min study minimum, 7k steps, protein 6x, **+ Read** (2 pages), **+ Vitamins** (with breakfast, 6x/week) |
 | 3 | Momentum | 45-min study minimum, 8k steps, **+ Mobility/prehab** (5 min, 3x) |
 | 4 | Expansion | 60-min study minimum, **+ Meaningful connection** (3x), **+ Screen shutdown** |
-| 5 | High Performance | Train 5x, study 6x, protein daily, **+ Journal** |
+| 5 | Peak | Train 5x, study 6x, protein daily, **+ Journal** |
 | 6 | Elite Lifestyle | Nothing new added. Sustained standards; elite means durable |
 
 **Level up** only when all of these are true, and only after you confirm it in the Sunday review:
@@ -109,7 +109,7 @@ A week only counts as evidence if 4 or more of its days were logged. Past weeks 
 
 - **Minimum:** reduced frequencies and thresholds (e.g. train 2x at 20 min, study 3x at 15 min, 5k steps); habits unlocked after Level 1 pause. Recommended when you expect 55h+ of work, stress ≥ 4/5, or last week's sleep averaged under 6.5h, or when two softer signals appear (financial pressure, 4+ evenings committed, 50h+ work, a major event).
 - **Normal:** your level's standard targets.
-- **High-Performance:** one extra scheduled day for training, study, protein, planning, reading and mobility. Recommended only after an 85%+ week with ≥ 7.3h sleep, energy ≥ 3.8, low stress and a light week ahead. Never recommended more than 2 weeks in a row.
+- **Optimal:** one extra scheduled day for training, study, protein, planning, reading and mobility. Recommended only after an 85%+ week with ≥ 7.3h sleep, energy ≥ 3.8, low stress and a light week ahead. Never recommended more than 2 weeks in a row.
 
 ---
 
@@ -125,7 +125,7 @@ A week only counts as evidence if 4 or more of its days were logged. Past weeks 
 - deep work rising while sleep or training falls
 - diminishing returns above ~50 work hours a week
 - too many active habits for your current adherence
-- High-Performance Mode becoming the default
+- Optimal Mode becoming the default
 
 **Friction reduction:** for any habit below 60% over 30 days, the app asks whether this is a discipline problem or a system design problem. It diagnoses the cause as *tracking* (misses are unlogged days), *system* (misses cluster on certain weekdays), *capacity* (misses fall on high-stress days) or *difficulty* (misses are spread evenly). It then walks through time, location, preparation, difficulty, environment, triggers, convenience and mental effort, and proposes a smaller version of the habit.
 
@@ -371,3 +371,60 @@ The GT3 RS is treated as a symbol of financial independence, not a purchase targ
 ### Fixes
 - System-check alerts now have a one-tap button. For example, "Turn Plan tomorrow back on" restores the habit, checking the habit cap first.
 - The "paused habit is helping you" alert no longer shows for a habit you removed on purpose. A removed Plan tomorrow is only flagged if your deep work actually drops.
+
+## 13. Body composition, pension, budget and a simpler review
+
+### Nutrition & body composition (Me → Nutrition & Body Comp)
+- **Body stats:** enter sex, age and height. Body fat % is optional; with it, the lean-mass formula is used.
+- **Maintenance calories:**
+  - **Resting burn:** Mifflin-St Jeor, or Katch-McArdle when body fat is known.
+  - **Formula:** resting burn × 1.15, plus steps (0.0005 kcal × kg per step), plus training (net 4 METs × your sessions).
+  - **Your own data:** once 4 weeks of food logs and weigh-ins exist, the burn they measure is blended in at 70%.
+- **Phases and targets:**
+
+| Phase | Calories | Protein | Weekly weight change |
+|---|---|---|---|
+| Cut | −20% (−300 to −750) | 2.0–2.4 g/kg | −0.4% to −1% |
+| Recomp | −5% (0 to −250) | 2.0–2.4 g/kg | −0.25% to +0.1% |
+| Clean bulk | +10% (+200 to +400) | 1.8–2.2 g/kg | +0.1% to +0.5% |
+| Maintain | 0 | 1.8–2.0 g/kg | ±0.2% |
+
+- **Fat and carbs:** fat is 25–28% of calories, and never below 0.6–0.7 g/kg. Carbs fill the rest.
+- **Your own macros:** a toggle sets calories, protein and fat yourself; carbs are calculated from what's left.
+- **Starting a phase:**
+  - sets the protein habit's g/kg
+  - sets the calorie target, if the calorie habit is unlocked
+  - records the previous phase in your history
+- **Progress:**
+  - 7-day average weight against the target path
+  - weekly rate as a % of bodyweight
+  - calories and protein against target
+  - training frequency and strength trend
+- **Adjustments:** a suggested ±100–150 kcal change, offered only after 2 weeks. It isn't offered when you're simply eating off target, so the target never moves just because intake didn't hit it.
+
+### Workplace pension
+- **Your pension % comes off gross before take-home.** Set it, plus any employer %, in Pay settings.
+- **Take-home estimate:** before you add a payslip, take-home is estimated from:
+  - UK 2025/26 income tax (the pension reduces taxable pay)
+  - NI
+  - your student loan plan, if set
+- **Pension pot:** your contribution plus your employer's is added to the pot on each payday.
+- **Double-count warning:** if a recurring pension transfer would count the same money twice, Pay settings offers to remove it.
+
+### Budget vs actual
+- **Actual spending:** what you track in check-ins (daily "spent today" plus weekly totals), compared with the snapshot's **Spending budget**. If no budget is set, essential spending is used.
+- **Pace:** budget to date, projected month-end (from tracked days only) and the variance.
+- **Month plan:** take-home, minus recurring transfers, minus the higher of budget and actual.
+  - Any **surplus moves into Cash** at month end.
+  - A **shortfall comes out of Cash**.
+- **Bank statements:** when a statement is imported for a month, you're asked whether to replace the tracked figure with the bank's actual spending.
+
+### Weekly review
+- **Three steps:**
+  1. **Your week:** score, what went well, what held you back, what to do next.
+  2. **Reflect:** three one-line answers, all optional.
+  3. **Plan next week:** one mode picker, work hours, stress, the ONE priority and an optional level change, with **one Save**.
+- **Folded away:** the separate Quick review is gone. The full analysis sits below in collapsible sections.
+- **Renames:**
+  - "High-Performance" mode is now **Optimal** everywhere.
+  - Level 5 is now called **Peak**, so it isn't confused with the mode.
