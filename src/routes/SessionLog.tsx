@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Check, X, Clock } from 'lucide-react';
+import { Check, X, Clock, Minimize2 } from 'lucide-react';
+import { useScrollGuard } from '@/lib/hooks/useScrollGuard';
 import { db } from '@/lib/db';
 import { ExerciseLogCard } from '@/components/workout/ExerciseLogCard';
 import { Button } from '@/components/ui/Button';
@@ -37,6 +38,7 @@ export default function SessionLog() {
   }, [session?.workoutTemplateId]);
 
   const elapsed = useElapsed(session?.startedAt ?? Date.now());
+  useScrollGuard();
 
   if (!session || !items) return null;
 
@@ -88,6 +90,13 @@ export default function SessionLog() {
               <Clock size={11} /> {elapsed}
             </p>
           </div>
+          <button
+            onClick={() => navigate('/')}
+            className="h-9 px-2.5 flex items-center gap-1 rounded-lg text-xs font-semibold text-base-300 hover:bg-base-800 shrink-0"
+            aria-label="Minimise workout — keep it running and use the app"
+          >
+            <Minimize2 size={16} /> App
+          </button>
           <Button size="sm" onClick={finish}>
             <Check size={15} /> Finish
           </Button>

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { format, parseISO } from 'date-fns';
+import { addMonths, format, parseISO } from 'date-fns';
+import { payday, pensionForMonth } from '@/lib/life/earnings';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card } from '@/components/ui/Card';
 import { NoData } from '@/components/life/Visuals';
@@ -30,7 +31,12 @@ export function AssetsCard({ ctx }: { ctx: LifeContext }) {
       rows.push(p);
     }
     const groups = ASSET_GROUPS.filter((g) => rows.some((r) => (r[g.key] as number) > 0));
-    return { live, rows, groups };
+    // Next pension contribution: the next payday from today.
+    const m0 = ctx.today.slice(0, 7);
+    const pdNow = payday(m0, pay?.paydayOffset ?? 2);
+    const nextMonth = ctx.today <= pdNow ? m0 : format(addMonths(parseISO(`${m0}-01`), 1), 'yyyy-MM');
+    const pen = (pay?.pensionPct ?? 0) > 0 || (pay?.employerPensionPct ?? 0) > 0 ? { ...pensionForMonth(pay, ctx.checkins, nextMonth), date: payday(nextMonth, pay?.paydayOffset ?? 2) } : null;
+    return { live, rows, groups, pen };
   }, [ctx, pay]);
 
   if (!d.live.asOf) return null;
@@ -58,6 +64,11 @@ export function AssetsCard({ ctx }: { ctx: LifeContext }) {
           <span className="text-base-50 font-semibold">Total assets</span>
           <span className="tabular-nums text-base-50 font-semibold">{gbp(d.live.total)}</span>
         </div>
+        {d.pen && d.pen.total > 0 && (
+          <p className="text-[11px] text-info">
+            Next pension contribution: £{Math.round(d.pen.total)} on {format(parseISO(d.pen.date), 'd MMM')} (you £{Math.round(d.pen.employee)} + employer £{Math.round(d.pen.employer)}) — added to Pension automatically.
+          </p>
+        )}
         <p className="text-[11px] text-base-500">Debts (student loan, other debt) aren't included here — net worth is on the cards above.</p>
       </div>
 

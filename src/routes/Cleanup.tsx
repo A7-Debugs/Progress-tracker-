@@ -70,8 +70,8 @@ export default function Cleanup() {
             </div>
             <div className="flex gap-2 mt-3">
               {i.kind === 'long' && (
-                <Button size="sm" onClick={() => run(() => trimSession(i.session.id), 'End time set to last set + 5 min')}>
-                  <Scissors size={14} /> End at last set
+                <Button size="sm" onClick={() => run(() => trimSession(i.session.id), 'Trimmed to your first and last sets')}>
+                  <Scissors size={14} /> Trim to the sets
                 </Button>
               )}
               {i.kind === 'split' && (

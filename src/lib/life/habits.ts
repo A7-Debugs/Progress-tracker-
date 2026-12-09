@@ -391,7 +391,7 @@ export const BUILTIN_HABITS: HabitSpec[] = [
     why: 'Two minutes of planning removes decisions from tomorrow, which is where most habits die. It links weekly goals to daily actions.',
     goalLink: 'd90-personal',
     trigger: 'Immediately after dinner (or when you shut the laptop).',
-    track: 'One tap: missed / top 3 written (min) / top 3 + time-blocked (ideal).',
+    track: "Set tomorrow's top 3 on the dashboard (counts automatically), or tap in the check-in: top 3 + time-blocked = ideal.",
     minLabel: 'Write tomorrow\'s top 3',
     idealLabel: 'Top 3 + time-blocked calendar',
     estMinutes: { min: 2, ideal: 10 },

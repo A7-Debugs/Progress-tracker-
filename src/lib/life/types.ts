@@ -205,11 +205,15 @@ export type GoalMetricKey =
   | 'savingsRateMonths'
   | 'proteinDays'
   | 'connectDays'
-  | 'fiProgress';
+  | 'fiProgress'
+  | 'tally'
+  | 'checklist';
 
 /** Optional measurable tracker on a goal, so the app can check whether you are on pace. */
 export interface GoalMetric {
   key: GoalMetricKey;
+  /** For key 'tally': which tally counter (e.g. 'applications'). */
+  tally?: string;
   target: number;
   start: string;
   deadline: string;
@@ -309,6 +313,8 @@ export interface PaySettings {
   employerPensionPct?: number;
   /** UK student loan plan, for the take-home estimate before payslips. */
   studentLoanPlan?: 'none' | 'plan1' | 'plan2' | 'plan4' | 'plan5';
+  /** Monthly budget for variable spending (food, fuel, shopping…), by the month it starts applying. */
+  variableBudgets?: { from: string; amount: number }[];
   /** Per month: use the bank-statement total ('bank') or what you tracked in check-ins ('tracked'). */
   spendSource?: Record<string, 'bank' | 'tracked'>;
 }
@@ -321,6 +327,31 @@ export interface GoalNode {
   domain: Domain | null;
   /** undefined = use the built-in default for this goal (if any); null = no tracker. */
   metric?: GoalMetric | null;
+  /** Target date for the goal (yyyy-MM-dd). */
+  due?: string;
+  /** Checkpoints with optional dates; `done` holds the date ticked. */
+  checklist?: { id: string; text: string; due?: string; done?: string | null }[];
+}
+
+/** One of today's top 3 priorities, tagged with the roadmap area it serves. */
+export interface Priority {
+  id: string;
+  text: string;
+  tag: PriorityTag;
+  done: boolean;
+}
+
+/** Roadmap areas, in priority order (a lower one never takes time from a higher one in the same week). */
+export type PriorityTag = 'health' | 'job' | 'acca' | 'cyprus' | 'dad' | 'freelance' | 'practice' | 'other';
+
+export interface TallyDef {
+  id: string;
+  label: string;
+  unit: string;
+  /** Weekly target (or monthly cap when `cap` is true). */
+  target: number;
+  period: 'week' | 'month';
+  cap?: boolean;
 }
 
 export type GoalTier = 'vision' | 'y10' | 'y5' | 'y1' | 'd90' | 'month' | 'week';
@@ -360,6 +391,11 @@ export interface LifeProfile {
   body?: BodyStats;
   nutritionPhase?: NutritionPhase;
   phaseHistory?: PhaseRecord[];
+  /** Daily top 3 priorities by date. */
+  priorities?: Record<string, Priority[]>;
+  /** Counters for roadmap work that isn't a daily habit (applications, hours on your dad's accounts…). */
+  tallyDefs?: TallyDef[];
+  tallies?: Record<string, Record<string, number>>;
   /** Optional unlocked habits you've added, with the date they start being scored. */
   optIn?: Partial<Record<HabitId, string>>;
   pausedHabits: HabitId[];

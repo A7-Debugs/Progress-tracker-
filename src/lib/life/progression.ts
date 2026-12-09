@@ -1,6 +1,6 @@
 import { HABITS, HABIT_BY_ID, LEVELS } from './habits';
 import { AWARENESS_DAYS, estimateMaintenance, type MaintenanceEstimate } from './nutrition';
-import { addDaysStr, daysBetween, habitPeriod, modeOn, pastWeeks, weekStartOf, type LifeContext, type PeriodEval } from './engine';
+import { addDaysStr, daysBetween, evaluateWeek, habitPeriod, modeOn, pastWeeks, weekStartOf, type LifeContext, type PeriodEval } from './engine';
 import type { Level, Mode, Phase, WeekPlan } from './types';
 
 export type ProgressionStatus = 'insufficient' | 'level-up' | 'hold' | 'deload' | 'stabilise' | 'rebuild' | 'drop-level';
@@ -341,4 +341,88 @@ export function calorieStatus(ctx: LifeContext): CalorieStatus {
   if (c.target) return { stage: 'target', daysSinceUnlock, estimate };
   if (daysSinceUnlock >= AWARENESS_DAYS && estimate.ok) return { stage: 'ready-to-set', daysSinceUnlock, estimate };
   return { stage: 'awareness', daysSinceUnlock, estimate };
+}
+
+// ---------------------------------------------------------------------------
+// Level-up outlook: one plain answer to "will I level up, and when?"
+// ---------------------------------------------------------------------------
+
+export interface WeekCheck {
+  start: string;
+  adherence: number | null;
+  recovery: number | null;
+  ok: boolean;
+  why: string | null;
+}
+
+export interface LevelUpOutlook {
+  nextLevel: Level | null;
+  status: 'ready' | 'possible' | 'blocked' | 'max' | 'not-building';
+  /** The last 3 qualifying weeks (newest first). */
+  weeks: WeekCheck[];
+  /** This week so far. */
+  current: { adherence: number | null; recovery: number | null; logged: number };
+  /** Complete weeks still needed before a level-up is possible, and the average they must hit. */
+  weeksNeeded: number;
+  neededAvg: number | null;
+  /** Sunday review when the level-up would be offered, if those weeks go to plan. */
+  earliestReview: string | null;
+  summary: string;
+}
+
+const checkWeek = (w: PeriodEval): WeekCheck => {
+  const a = adh(w);
+  const r = w.domains.recovery.score;
+  const lowA = a === null || a < LEVEL_UP_RULES.eachWeekMin;
+  const lowR = r === null || r < LEVEL_UP_RULES.recoveryMin;
+  return {
+    start: w.start,
+    adherence: a === null ? null : Math.round(a),
+    recovery: r,
+    ok: !lowA && !lowR,
+    why: lowA ? `habits ${a === null ? '—' : Math.round(a)}% (needs ${LEVEL_UP_RULES.eachWeekMin}%)` : lowR ? `recovery ${r ?? '—'} (needs ${LEVEL_UP_RULES.recoveryMin})` : null,
+  };
+};
+
+/**
+ * Level-up needs the last 3 completed weeks (4+ days logged, not mostly sick) to each be ≥ 80% habits and ≥ 60
+ * recovery, averaging ≥ 85%. This finds the fewest new weeks that could make that true and what they must average.
+ */
+export function levelUpOutlook(ctx: LifeContext): LevelUpOutlook {
+  const level = ctx.profile.level;
+  const thisWeek = evaluateWeek(ctx, weekStartOf(ctx.today));
+  const current = { adherence: adh(thisWeek) === null ? null : Math.round(adh(thisWeek)!), recovery: thisWeek.domains.recovery.score, logged: thisWeek.loggedDays };
+  const weeks = pastWeeks(ctx, 8).filter(valid).slice(0, LEVEL_UP_RULES.weeks).map(checkWeek);
+  if (level >= 6) return { nextLevel: null, status: 'max', weeks, current, weeksNeeded: 0, neededAvg: null, earliestReview: null, summary: 'Level 6 is the top. Keep standards steady.' };
+  const next = (level + 1) as Level;
+  if (ctx.profile.phase !== 'build')
+    return { nextLevel: next, status: 'not-building', weeks, current, weeksNeeded: 0, neededAvg: null, earliestReview: null, summary: `You're in a ${ctx.profile.phase} phase — level-ups resume once it's back to Build.` };
+
+  // Try 0, 1, 2, 3 new weeks: the window is n new weeks + the newest (3 − n) known weeks.
+  for (let n = 0; n <= LEVEL_UP_RULES.weeks; n++) {
+    const known = weeks.slice(0, LEVEL_UP_RULES.weeks - n);
+    if (known.length < LEVEL_UP_RULES.weeks - n) continue;
+    if (!known.every((w) => w.ok)) continue;
+    const knownSum = known.reduce((a, w) => a + (w.adherence ?? 0), 0);
+    const need = n ? Math.max(LEVEL_UP_RULES.eachWeekMin, Math.ceil((LEVEL_UP_RULES.meanMin * LEVEL_UP_RULES.weeks - knownSum) / n)) : null;
+    if (n === 0 && knownSum / LEVEL_UP_RULES.weeks < LEVEL_UP_RULES.meanMin) continue;
+    if (need !== null && need > 100) continue;
+    // The current week is the first new week; the review that offers the level-up is the Sunday ending week n.
+    const review = n === 0 ? null : addDaysStr(weekStartOf(ctx.today), 7 * n - 1);
+    const fmt = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    return {
+      nextLevel: next,
+      status: n === 0 ? 'ready' : 'possible',
+      weeks,
+      current,
+      weeksNeeded: n,
+      neededAvg: need,
+      earliestReview: review,
+      summary:
+        n === 0
+          ? `Ready: your last 3 weeks qualify. Accept Level ${next} in the Sunday review.`
+          : `Possible on ${fmt(review!)}: ${n === 1 ? 'this week needs' : `this week and the next ${n === 2 ? 'one' : 'two'} need`} ${need}%+ habits with recovery ${LEVEL_UP_RULES.recoveryMin}+${n === 1 ? '' : ' each'}.`,
+    };
+  }
+  return { nextLevel: next, status: 'blocked', weeks, current, weeksNeeded: 3, neededAvg: LEVEL_UP_RULES.meanMin, earliestReview: null, summary: 'Needs 3 fresh qualifying weeks.' };
 }

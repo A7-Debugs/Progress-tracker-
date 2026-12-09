@@ -346,8 +346,8 @@ export default function CheckIn() {
           <Collapsible title="Optional (spending, bodyweight, commitments)">
             <div className="flex flex-col gap-3">
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Spent today (£)">
-                  <Input type="number" inputMode="decimal" value={form.spentToday ?? ''} onChange={(e) => set('spentToday', toNum(e.target.value))} placeholder="optional" />
+                <Field label="Spent today (£, variable only)">
+                  <Input type="number" inputMode="decimal" value={form.spentToday ?? ''} onChange={(e) => set('spentToday', toNum(e.target.value))} placeholder="food, fuel…" />
                 </Field>
                 <Field label="Bodyweight (kg)">
                   <Input type="number" inputMode="decimal" value={form.bodyweight ?? ''} onChange={(e) => set('bodyweight', toNum(e.target.value))} />
