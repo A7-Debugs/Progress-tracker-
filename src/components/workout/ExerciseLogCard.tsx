@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { focusNextInput } from '@/lib/hooks/useScrollGuard';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import { Copy, Plus, Trash2, Trophy, TrendingUp, TrendingDown, ArrowUpRight, RotateCcw, Target } from 'lucide-react';
@@ -277,6 +278,8 @@ export function ExerciseLogCard({
                 value={row.weight}
                 onChange={(e) => persist(idx, { weight: e.target.value })}
                 onBlur={() => commitRow(idx, rows[idx])}
+                onKeyDown={focusNextInput}
+                enterKeyHint="next"
               />
             )}
             <NumberField
@@ -284,6 +287,8 @@ export function ExerciseLogCard({
               value={row.reps}
               onChange={(e) => persist(idx, { reps: e.target.value })}
               onBlur={() => commitRow(idx, rows[idx])}
+              onKeyDown={focusNextInput}
+              enterKeyHint="next"
             />
             <button
               onClick={() => removeRow(idx)}

@@ -134,9 +134,18 @@ export async function findIssues() {
     const working = ss.filter((x) => !x.isWarmup);
     const mins = Math.round((s.completedAt! - s.startedAt) / MIN);
     const lastSet = ss.reduce((m, x) => Math.max(m, x.createdAt), 0);
+    const firstSet = ss.reduce((m, x) => Math.min(m, x.createdAt), Infinity);
+    // "Left running" means idle time recorded around the sets — not a long session. Once trimmed it's resolved,
+    // even if the sets themselves span hours (e.g. boxing rounds logged through an evening).
+    const idleAfter = lastSet ? s.completedAt! - lastSet : 0;
+    const idleBefore = Number.isFinite(firstSet) ? firstSet - s.startedAt : 0;
     if (working.length <= 1) sessionIssues.push({ kind: 'nearEmpty', session: s, detail: `${mins} min, ${working.length} set${working.length === 1 ? '' : 's'}` });
-    else if (mins > 150 || (lastSet && s.completedAt! - lastSet > 45 * MIN))
-      sessionIssues.push({ kind: 'long', session: s, detail: `${(mins / 60).toFixed(1)} h recorded; last set ${Math.round((lastSet - s.startedAt) / MIN)} min in` });
+    else if (idleAfter > 45 * MIN || idleBefore > 45 * MIN)
+      sessionIssues.push({
+        kind: 'long',
+        session: s,
+        detail: `${(mins / 60).toFixed(1)} h recorded${idleBefore > 45 * MIN ? `; first set ${Math.round(idleBefore / MIN)} min after starting` : ''}${idleAfter > 45 * MIN ? `; ended ${Math.round(idleAfter / MIN)} min after the last set` : ''}`,
+      });
   }
   for (let i = 1; i < done.length; i++) {
     const a = done[i - 1];
@@ -194,12 +203,19 @@ export async function restoreOrphan(o: OrphanGroup, muscleGroup: MuscleGroup = '
   });
 }
 
-/** Set the end time to 5 minutes after the last logged set. */
+/** Trim idle time: start 5 minutes before the first set (if it began much later) and end 5 minutes after the last. */
 export async function trimSession(id: string): Promise<void> {
   const s = await db.sessions.get(id);
   if (!s) return;
-  const { at } = await lastActivity(s);
-  await db.sessions.update(id, { completedAt: at > s.startedAt ? at + 5 * MIN : s.startedAt + 60 * MIN });
+  const sets = await db.setLogs.where('sessionId').equals(id).toArray();
+  if (!sets.length) {
+    await db.sessions.update(id, { completedAt: s.startedAt + 60 * MIN });
+    return;
+  }
+  const first = Math.min(...sets.map((x) => x.createdAt));
+  const last = Math.max(...sets.map((x) => x.createdAt));
+  const startedAt = first - s.startedAt > 45 * MIN ? first - 5 * MIN : s.startedAt;
+  await db.sessions.update(id, { startedAt, completedAt: Math.max(last + 5 * MIN, startedAt + 5 * MIN) });
 }
 
 export async function deleteSession(id: string): Promise<void> {

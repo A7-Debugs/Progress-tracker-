@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom';
 import { BottomNav } from './BottomNav';
+import { WorkoutBar } from './WorkoutBar';
 
 export function AppShell() {
   return (
@@ -9,6 +10,7 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      <WorkoutBar />
       <BottomNav />
     </div>
   );

@@ -145,6 +145,14 @@ export function dayHit(ctx: LifeContext, spec: HabitSpec, date: string): Hit | n
       // Ideal = 15+ min before 10am (light early in the day matters most). Older entries without the flag keep their grade.
       return h === 'ideal' && c.walkEarly === false ? 'min' : h;
     }
+    case 'plan': {
+      // Setting tomorrow's top 3 in the app counts as planning (min); a manual "ideal" (time-blocked) still wins.
+      const manual = c?.habits.plan;
+      const top3 = (ctx.profile.priorities?.[addDaysStr(date, 1)]?.length ?? 0) > 0;
+      if (manual === 'ideal') return 'ideal';
+      if (top3) return 'min';
+      return manual ?? (c ? 'miss' : null);
+    }
     case 'mobility':
       return c ? grade(c.minutes?.mobility ?? 0, t) : null;
     case 'moneyReview':

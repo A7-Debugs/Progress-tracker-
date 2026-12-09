@@ -16,7 +16,7 @@ import { useLife } from '@/lib/life/useLife';
 import { derive, emergencyFundMonths, fiStatus, gt3rsReadiness, looksDoubleCounted } from '@/lib/life/finance';
 import { AlertTriangle } from 'lucide-react';
 import type { AssetKey, FinanceSnapshot, LifeProfile } from '@/lib/life/types';
-import { monthEarnings, pensionForMonth } from '@/lib/life/earnings';
+import { payReceived, pensionForMonth } from '@/lib/life/earnings';
 import { carriedBalances, monthContributions, monthEnd } from '@/lib/life/assets';
 import { payContributions, varianceFor } from '@/lib/life/budget';
 import { AssetsCard } from './AssetsCard';
@@ -33,7 +33,6 @@ const FIELDS: { key: NumKey; label: string; hint: string; group: 'flow' | 'asset
   { key: 'netIncome', label: 'Net income', hint: 'Take-home pay this month', group: 'flow' },
   { key: 'spending', label: 'Total spending', hint: 'Everything spent (excl. investing)', group: 'flow' },
   { key: 'essentialSpending', label: 'Essential spending', hint: 'Housing, bills, food, transport', group: 'flow' },
-  { key: 'budget', label: 'Spending budget', hint: 'What you plan to spend a month (not Cyprus or investing) — compared with actual', group: 'flow' },
   { key: 'housingCost', label: 'Rent / mortgage payment', hint: 'Monthly housing cost', group: 'flow' },
   { key: 'invested', label: 'Invested this month', hint: 'ISA, pension top-ups, etc.', group: 'flow' },
   { key: 'propertyContribution', label: 'Property contributions', hint: 'Overpayments, deposit saving, BTL costs', group: 'flow' },
@@ -101,9 +100,8 @@ export default function Finance() {
   function suggestions(month: string, isNew: boolean): Partial<Record<NumKey, Suggestion>> {
     const pay = ctx!.profile.pay;
     const out: Partial<Record<NumKey, Suggestion>> = {};
-    const earn = monthEarnings(pay, ctx!.checkins, month);
-    if (earn.payslip) out.netIncome = { value: earn.payslip.net, text: 'from your payslip' };
-    else if (earn.hours > 0) out.netIncome = { value: Math.round(earn.estNet), text: `${earn.hours.toFixed(1)} h logged × rate × take-home % (add the payslip for the exact figure)` };
+    const got = payReceived(pay, ctx!.checkins, month, todayStr());
+    if (got.net > 0) out.netIncome = { value: Math.round(got.net), text: got.source === 'payslip' ? 'from your payslip' : `pay on ${got.payday.slice(8)}/${got.payday.slice(5, 7)}: ${got.basis} (add the payslip for the exact figure)` };
     const mc = monthContributions(pay, month);
     const pen = pensionForMonth(pay, ctx!.checkins, month).total;
     if (mc.property > 0) out.propertyContribution = { value: mc.property, text: 'recurring property transfers this month' };
@@ -249,15 +247,18 @@ export default function Finance() {
               </div>
             </div>
           </div>
-          <p className="text-[11px] text-base-500 mt-3">
-            Symbolic milestone of financial independence — not a purchase target. Readiness is the weighted average of the 10 conditions below (scale conditions 2×, foundations 1×); the verdict is only "comfortable" when all 10 are met.
-          </p>
+
         </Card>
 
         <Card className="p-4">
-          <p className="text-sm font-semibold text-base-50 flex items-center gap-1.5">
-            <ShieldCheck size={15} className="text-gold" style={{ color: COLORS.gold }} /> What would make the GT3 RS a sensible purchase?
-          </p>
+          <Collapsible
+            title={
+              <span className="flex items-center gap-1.5">
+                <ShieldCheck size={15} style={{ color: COLORS.gold }} /> When is the GT3 RS sensible? ({d.gt.conditions.filter((c) => c.met).length}/{d.gt.conditions.length} met)
+              </span>
+            }
+          >
+          <p className="text-xs text-base-300 mb-2">Roadmap rule: buy it once passive income (rent + practice profit) covers your living costs and the car is at most ~10% of net worth.</p>
           <p className="text-xs text-base-400 mt-0.5 mb-3">
             Price {money(profile.gt3rs.price)} · running {money(profile.gt3rs.annualRunningCost)}/yr · depreciation {Math.round(profile.gt3rs.annualDepreciationPct * 100)}%/yr
           </p>
@@ -277,6 +278,7 @@ export default function Finance() {
           {d.gt.missing.length > 0 && d.gt.conditions.length > 0 && (
             <p className="text-[11px] text-warn mt-3">Missing inputs (conditions score 0 until provided): {d.gt.missing.join(', ')}.</p>
           )}
+          </Collapsible>
         </Card>
 
         <SectionTitle right={<button onClick={startNew} className="text-xs text-accent">+ Snapshot</button>}>Monthly snapshots</SectionTitle>

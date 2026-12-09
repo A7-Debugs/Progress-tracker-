@@ -13,7 +13,24 @@ export const METRICS: Record<GoalMetricKey, { label: string; unit: string; cumul
   proteinDays: { label: 'Days protein target hit', unit: 'days', cumulative: true },
   connectDays: { label: 'Days with meaningful connection', unit: 'days', cumulative: true },
   fiProgress: { label: 'Financial-independence progress', unit: '%', cumulative: false },
+  tally: { label: 'Tally counter', unit: '', cumulative: true },
+  checklist: { label: 'Checkpoints done', unit: 'done', cumulative: false },
 };
+
+/** Label and unit for a metric (tallies take theirs from the counter). */
+export function metricInfo(ctx: LifeContext, m: GoalMetric): { label: string; unit: string; cumulative: boolean } {
+  if (m.key === 'tally') {
+    const t = ctx.profile.tallyDefs?.find((x) => x.id === m.tally);
+    return { label: t?.label ?? 'Tally', unit: t?.unit ?? '', cumulative: true };
+  }
+  return METRICS[m.key];
+}
+
+/** Sum of a tally counter between two dates (inclusive). */
+export function tallyBetween(ctx: LifeContext, id: string, start: string, end: string): number {
+  const t = ctx.profile.tallies?.[id] ?? {};
+  return Math.round(Object.entries(t).reduce((a, [d, v]) => (d >= start && d <= end ? a + v : a), 0) * 10) / 10;
+}
 
 export const TIER_DAYS: Record<GoalTier, number> = { vision: 365 * 25, y10: 3650, y5: 1825, y1: 365, d90: 90, month: 30, week: 7 };
 
@@ -42,7 +59,7 @@ export function metricFor(ctx: LifeContext, node: GoalNode): GoalMetric | null {
   return node.metric ?? defaultMetric(node, ctx.profile.startDate);
 }
 
-function measure(ctx: LifeContext, m: GoalMetric): number {
+function measure(ctx: LifeContext, m: GoalMetric, node?: GoalNode): number {
   const end = m.deadline < ctx.today ? m.deadline : ctx.today;
   const inWindow = (d: string) => d >= m.start && d <= end;
   switch (m.key) {
@@ -72,6 +89,10 @@ function measure(ctx: LifeContext, m: GoalMetric): number {
       const p = fiStatus(ctx.profile, ctx.finance).progress;
       return p === null ? 0 : Math.round(p * 1000) / 10;
     }
+    case 'tally':
+      return m.tally ? tallyBetween(ctx, m.tally, m.start, end) : 0;
+    case 'checklist':
+      return node?.checklist?.filter((c) => c.done).length ?? 0;
   }
 }
 
@@ -89,15 +110,15 @@ export interface GoalPace {
 export function goalPace(ctx: LifeContext, node: GoalNode): GoalPace | null {
   const metric = metricFor(ctx, node);
   if (!metric) return null;
-  const info = METRICS[metric.key];
-  const current = measure(ctx, metric);
+  const info = metricInfo(ctx, metric);
+  const current = measure(ctx, metric, node);
   const total = Math.max(1, daysBetween(metric.start, metric.deadline));
   const elapsed = Math.min(total, Math.max(0, daysBetween(metric.start, ctx.today) + 1));
   const expected = info.cumulative ? Math.round(((metric.target * elapsed) / total) * 10) / 10 : null;
   let status: PaceStatus;
   if (current >= metric.target) status = 'done';
   else if (ctx.today > metric.deadline) status = 'missed';
-  else if (expected === null) status = 'in-progress';
+  else if (expected === null || elapsed < 7) status = 'in-progress'; // a week's grace before "behind" means anything
   else status = current >= expected * 0.9 ? 'on-pace' : 'behind';
   const u = info.unit === '%' ? '%' : ` ${info.unit}`;
   const statusText =

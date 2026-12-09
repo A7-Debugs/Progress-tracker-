@@ -1,14 +1,16 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import { AlertTriangle, ArrowUpRight, CalendarCheck, CheckCircle2, ChevronRight, XCircle, ClipboardCheck, Flame, Gauge, Layers, LineChart, Target, TrendingUp, Utensils, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, CalendarCheck, CheckCircle2, ChevronRight, XCircle, ClipboardCheck, Flame, Gauge, Layers, LineChart, Target, Utensils, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { FlagList } from '@/components/life/FlagList';
-import { UnlockRoadmap } from '@/components/life/UnlockRoadmap';
+import { TopThree } from '@/components/life/TopThree';
+import { Tallies } from '@/components/life/Tallies';
+import { LevelUpCard } from '@/components/life/LevelUpCard';
 import { RecoveryTools } from '@/components/life/RecoveryTools';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { GoalBar, HitDot, Ring, SectionTitle, TrendBars } from '@/components/life/Visuals';
+import { Collapsible, GoalBar, HitDot, Ring, SectionTitle, TrendBars } from '@/components/life/Visuals';
 import { COLORS, scoreColor } from '@/components/life/colors';
 import { useLife } from '@/lib/life/useLife';
 import { LEVELS, MODE_LABELS, formatTarget, frequencyLabel } from '@/lib/life/habits';
@@ -170,12 +172,40 @@ export default function LifeDashboard() {
           </Card>
         )}
 
-        {/* ONE thing */}
-        <Card className="p-4 border-accent/30 bg-accent-bg/40">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-accent flex items-center gap-1.5">
-            <Target size={13} /> This week's ONE priority
-          </p>
-          <p className="text-sm text-base-50 mt-1.5 leading-relaxed">{data.focus ?? data.rec.body}</p>
+        <TopThree ctx={ctx} />
+        <p className="text-xs text-base-400 -mt-1 px-1 flex gap-1.5">
+          <Target size={13} className="text-accent shrink-0 mt-0.5" /> <span><span className="text-base-200 font-medium">This week:</span> {data.focus ?? data.rec.body}</span>
+        </p>
+
+        {/* Today's habits */}
+        <SectionTitle right={<span className="text-xs text-base-500">{dailyToday.filter((t) => t.hit === 'min' || t.hit === 'ideal').length}/{dailyToday.length} daily done</span>}>
+          Today's habits
+        </SectionTitle>
+        <Card className="divide-y divide-base-800">
+          {data.today.map(({ spec, target, hit, week }) => {
+            const t = formatTarget(spec, target, extras);
+            const food = spec.id === 'protein' || spec.id === 'calories';
+            const right =
+              spec.id === 'protein' && nutToday
+                ? `${proteinNow}/${extras.protein!.min}g`
+                : spec.id === 'calories' && nutToday?.calories != null
+                  ? `${nutToday.calories} kcal`
+                  : null;
+            return (
+              <button key={spec.id} onClick={() => navigate(food ? '/food' : '/checkin')} className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-base-850">
+                <HitDot hit={hit} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-base-50 truncate">{spec.name}</p>
+                  <p className="text-xs text-base-400 truncate">
+                    Min {t.min} · Ideal {t.ideal}
+                  </p>
+                </div>
+                <span className="text-xs text-base-500 shrink-0 tabular-nums">
+                  {right ?? (week ? `${week.done}/${week.of} wk` : hit === 'ideal' ? 'Ideal' : hit === 'min' ? 'Min ✓' : frequencyLabel(target.perWeek))}
+                </span>
+              </button>
+            );
+          })}
         </Card>
 
         {/* What's working / what's not */}
@@ -223,36 +253,9 @@ export default function LifeDashboard() {
           </div>
         </Card>
 
-        {/* Today's habits */}
-        <SectionTitle right={<span className="text-xs text-base-500">{dailyToday.filter((t) => t.hit === 'min' || t.hit === 'ideal').length}/{dailyToday.length} daily done</span>}>
-          Today's habits
-        </SectionTitle>
-        <Card className="divide-y divide-base-800">
-          {data.today.map(({ spec, target, hit, week }) => {
-            const t = formatTarget(spec, target, extras);
-            const food = spec.id === 'protein' || spec.id === 'calories';
-            const right =
-              spec.id === 'protein' && nutToday
-                ? `${proteinNow}/${extras.protein!.min}g`
-                : spec.id === 'calories' && nutToday?.calories != null
-                  ? `${nutToday.calories} kcal`
-                  : null;
-            return (
-              <button key={spec.id} onClick={() => navigate(food ? '/food' : '/checkin')} className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-base-850">
-                <HitDot hit={hit} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-base-50 truncate">{spec.name}</p>
-                  <p className="text-xs text-base-400 truncate">
-                    Min {t.min} · Ideal {t.ideal}
-                  </p>
-                </div>
-                <span className="text-xs text-base-500 shrink-0 tabular-nums">
-                  {right ?? (week ? `${week.done}/${week.of} wk` : hit === 'ideal' ? 'Ideal' : hit === 'min' ? 'Min ✓' : frequencyLabel(target.perWeek))}
-                </span>
-              </button>
-            );
-          })}
-        </Card>
+        <LevelUpCard ctx={ctx} />
+
+        <Tallies ctx={ctx} />
 
         {/* Calorie unlock / target prompts */}
         {data.calUnlock.eligible && (
@@ -287,17 +290,9 @@ export default function LifeDashboard() {
           </Card>
         )}
 
-        {/* Goal progress */}
-        <SectionTitle>Goal progress</SectionTitle>
-        <Card className="p-4 flex flex-col gap-4">
-          {data.bars.map((b) => (
-            <GoalBar key={b.key} label={b.label} value={b.value} formula={b.formula} detail={b.detail} color={b.key === 'gt3rs' ? COLORS.gold : undefined} />
-          ))}
-        </Card>
-
         {data.paces.length > 0 && (
           <Card className="p-4 cursor-pointer active:bg-base-850" onClick={() => navigate('/goals')}>
-            <p className="text-sm font-semibold text-base-50 mb-2">90-day goals — on pace?</p>
+            <p className="text-sm font-semibold text-base-50 mb-2">Phase 1 goals (to March) — on pace?</p>
             <div className="flex flex-col gap-1.5">
               {data.paces.map(({ g, p }) => (
                 <div key={g.id} className="flex items-center justify-between gap-3 text-xs">
@@ -314,24 +309,16 @@ export default function LifeDashboard() {
           </Card>
         )}
 
-        {/* GT3 RS teaser */}
-        <Card className="p-4 cursor-pointer active:bg-base-850" onClick={() => navigate('/finance')}>
-          <div className="flex items-center gap-3">
-            <Ring value={data.gt.readiness === null ? null : data.gt.readiness / 100} size={56} stroke={6} color={COLORS.gold}>
-              <span className="text-xs font-bold text-base-50">{data.gt.readiness ?? '—'}</span>
-            </Ring>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-base-50">GT3 RS readiness</p>
-              <p className="text-xs text-base-400 line-clamp-2">{data.gt.headline}</p>
-            </div>
-            <ChevronRight size={16} className="text-base-500" />
-          </div>
-          {data.gt.status !== 'insufficient' && (
-            <div className="flex gap-1.5 mt-3">
-              <Badge variant={data.gt.canAfford ? 'accent' : 'neutral'}>Can afford: {data.gt.canAfford ? 'yes' : 'no'}</Badge>
-              <Badge variant={data.gt.comfortable ? 'accent' : 'neutral'}>Comfortably: {data.gt.comfortable ? 'yes' : 'no'}</Badge>
-            </div>
-          )}
+        {/* Everything else, folded away */}
+        <Card className="p-4">
+          <Collapsible title="More: goal areas, weekly score trend, streaks">
+            <div className="flex flex-col gap-3">
+        {/* Goal progress */}
+        <p className="text-xs font-semibold text-base-300">Goal areas</p>
+        <Card className="p-4 flex flex-col gap-4">
+          {data.bars.map((b) => (
+            <GoalBar key={b.key} label={b.label} value={b.value} formula={b.formula} detail={b.detail} color={b.key === 'gt3rs' ? COLORS.gold : undefined} />
+          ))}
         </Card>
 
         {/* Weekly trend */}
@@ -341,37 +328,6 @@ export default function LifeDashboard() {
         <Card className="p-3">
           <TrendBars data={data.trend} domain={[0, 100]} height={140} />
         </Card>
-
-        {/* Upcoming progression */}
-        <SectionTitle>Progression</SectionTitle>
-        <Card className="p-4">
-          <div className="flex items-start gap-3">
-            <div className="h-9 w-9 rounded-xl bg-base-800 flex items-center justify-center shrink-0">
-              <TrendingUp size={17} className="text-accent" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-base-50">{data.progression.headline}</p>
-              <p className="text-xs text-base-400 mt-0.5 leading-relaxed">{data.progression.reasons[0]}</p>
-            </div>
-          </div>
-          {data.progression.criteria.length > 0 && (
-            <div className="mt-3 flex flex-col gap-1.5">
-              {data.progression.criteria.map((c) => (
-                <div key={c.label} className="flex items-center justify-between text-xs">
-                  <span className={c.met ? 'text-accent' : 'text-base-400'}>{c.met ? '✓' : '○'} {c.label}</span>
-                  <span className="text-base-300 tabular-nums">{c.current} / {c.target}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {profile.level < 6 && (
-            <p className="text-[11px] text-base-500 mt-3">
-              Next: Level {profile.level + 1} · {LEVELS[profile.level].name} — {LEVELS[profile.level].summary}
-            </p>
-          )}
-        </Card>
-
-        <UnlockRoadmap ctx={ctx} compact />
 
         {/* Streaks */}
         <SectionTitle>Consistency (streaks matter less)</SectionTitle>
@@ -386,6 +342,10 @@ export default function LifeDashboard() {
             ))}
           </div>
           <p className="text-[11px] text-base-500 mt-3">90% over six months beats 100% for ten days. Consistency % is the headline; streaks are a bonus.</p>
+        </Card>
+
+            </div>
+          </Collapsible>
         </Card>
 
         {/* Navigation */}

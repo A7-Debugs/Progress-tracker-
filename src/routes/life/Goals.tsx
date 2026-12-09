@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, CheckSquare, Pencil, Plus, Square, Trash2 } from 'lucide-react';
+import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { db } from '@/lib/db';
 import { newId } from '@/lib/id';
 import { TopBar } from '@/components/layout/TopBar';
@@ -11,9 +12,9 @@ import { Dialog } from '@/components/ui/Dialog';
 import { scoreColor } from '@/components/life/colors';
 import { useLife } from '@/lib/life/useLife';
 import { DOMAIN_LABELS, HABITS } from '@/lib/life/habits';
-import { TIER_LABELS, TIER_ORDER } from '@/lib/life/defaults';
+import { DEFAULT_TALLIES, TIER_LABELS, TIER_ORDER, roadmapGoals } from '@/lib/life/defaults';
 import { addDaysStr, habitStreaks, scheduleOn, weekStartOf } from '@/lib/life/engine';
-import { METRICS, TIER_DAYS, goalPace, metricFor } from '@/lib/life/goalPace';
+import { METRICS, TIER_DAYS, goalPace, metricFor, metricInfo } from '@/lib/life/goalPace';
 import type { GoalMetricKey } from '@/lib/life/types';
 import type { Domain, GoalNode, GoalTier } from '@/lib/life/types';
 
@@ -46,8 +47,21 @@ export default function Goals() {
       <TopBar title="Goal tree" back />
       <div className="px-4 pt-3 pb-24 flex flex-col gap-1">
         <p className="text-xs text-base-400 mb-2">
-          Every daily habit should connect upward. If a habit doesn't serve anything here, question whether it deserves to stay. Tap any goal to edit it.
+          Your 2026–2036 roadmap, phase by phase. Dates are planning estimates — a phase moves when its gate does. Tick checkpoints as you go; tap a goal to edit it.
         </p>
+        {!goals.some((g) => g.id === 'd90-job') && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="mb-2"
+            onClick={() =>
+              confirm('Replace this goal tree with the 2026–2036 life roadmap? Your current goals will be replaced.') &&
+              db.lifeProfile.update('life', { goals: roadmapGoals(ctx.today), tallyDefs: ctx.profile.tallyDefs ?? DEFAULT_TALLIES })
+            }
+          >
+            Use my life roadmap
+          </Button>
+        )}
         {TIER_ORDER.map((tier, ti) => {
           const nodes = goals.filter((g) => g.tier === tier);
           return (
@@ -88,7 +102,9 @@ export default function Goals() {
                           <Trash2 size={13} />
                         </button>
                       </div>
+                      {g.due && <DueLine due={g.due} today={ctx.today} />}
                       <PaceBar ctx={ctx} node={g} />
+                      {g.checklist && g.checklist.length > 0 && <Checklist node={g} today={ctx.today} onChange={(n) => save(goals.map((x) => (x.id === n.id ? n : x)))} />}
                       {habits.length > 0 && (
                         <div className="mt-2.5 pt-2.5 border-t border-base-800 flex flex-col gap-1">
                           {habits.map((h) => {
@@ -126,7 +142,7 @@ export default function Goals() {
         </Card>
       </div>
 
-      {editing && <GoalDialog node={editing} goals={goals} initialMetric={metricFor(ctx, editing)} today={ctx.today} onClose={() => setEditing(null)} onSave={upsert} />}
+      {editing && <GoalDialog node={editing} goals={goals} initialMetric={metricFor(ctx, editing)} today={ctx.today} tallies={ctx.profile.tallyDefs} onClose={() => setEditing(null)} onSave={upsert} />}
     </div>
   );
 }
@@ -142,6 +158,7 @@ function GoalDialog({
   goals,
   initialMetric,
   today,
+  tallies,
   onClose,
   onSave,
 }: {
@@ -149,6 +166,7 @@ function GoalDialog({
   goals: GoalNode[];
   initialMetric: GoalNode['metric'];
   today: string;
+  tallies?: import('@/lib/life/types').TallyDef[];
   onClose: () => void;
   onSave: (n: GoalNode) => void;
 }) {
@@ -189,6 +207,10 @@ function GoalDialog({
             </button>
           ))}
         </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-xs font-medium text-base-400">Target date (optional)</label>
+          <Input type="date" value={n.due ?? ''} onChange={(e) => setN({ ...n, due: e.target.value || undefined })} />
+        </div>
         <div className="border-t border-base-800 pt-3 flex flex-col gap-2">
           <label className="text-xs font-medium text-base-400">Track progress against (optional)</label>
           <select
@@ -209,10 +231,20 @@ function GoalDialog({
               </option>
             ))}
           </select>
+          {metric?.key === 'tally' && (
+            <select value={metric.tally ?? ''} onChange={(e) => setMetric({ ...metric, tally: e.target.value })} className="h-11 rounded-xl bg-base-850 border border-base-700 px-3 text-sm text-base-50" aria-label="Which counter">
+              <option value="">Choose a counter…</option>
+              {(tallies ?? []).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          )}
           {metric && (
             <div className="grid grid-cols-3 gap-2">
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] text-base-500">Target ({METRICS[metric.key].unit})</label>
+                <label className="text-[11px] text-base-500">Target{METRICS[metric.key].unit ? ` (${METRICS[metric.key].unit})` : ''}</label>
                 <Input type="number" value={metric.target} onChange={(e) => setMetric({ ...metric, target: Number(e.target.value) || 0 })} />
               </div>
               <div className="flex flex-col gap-1">
@@ -241,7 +273,7 @@ function PaceBar({ ctx, node }: { ctx: NonNullable<ReturnType<typeof useLife>>; 
   return (
     <div className="mt-2.5">
       <div className="flex justify-between text-[11px] mb-1">
-        <span className="text-base-400">{METRICS[p.metric.key].label}</span>
+        <span className="text-base-400">{metricInfo(ctx, p.metric).label}</span>
         <span className="tabular-nums" style={{ color }}>
           {p.text}
         </span>
@@ -249,6 +281,41 @@ function PaceBar({ ctx, node }: { ctx: NonNullable<ReturnType<typeof useLife>>; 
       <div className="h-1.5 rounded-full bg-base-800 overflow-hidden">
         <div className="h-full rounded-full" style={{ width: `${p.fraction * 100}%`, background: color }} />
       </div>
+    </div>
+  );
+}
+
+function DueLine({ due, today }: { due: string; today: string }) {
+  const days = differenceInCalendarDays(parseISO(due), parseISO(today));
+  const left = days < 0 ? 'past due' : days < 60 ? `${days} days left` : days < 730 ? `~${Math.round(days / 30)} months left` : `~${Math.round(days / 365)} years left`;
+  return (
+    <p className="text-[11px] text-base-400 mt-1.5 flex items-center gap-1">
+      <CalendarClock size={11} /> Target {format(parseISO(due), due.endsWith('12-31') ? 'yyyy' : 'd MMM yyyy')} · {left}
+    </p>
+  );
+}
+
+function Checklist({ node, today, onChange }: { node: GoalNode; today: string; onChange: (n: GoalNode) => void }) {
+  const items = node.checklist ?? [];
+  const toggle = (id: string) => onChange({ ...node, checklist: items.map((c) => (c.id === id ? { ...c, done: c.done ? null : today } : c)) });
+  const doneN = items.filter((c) => c.done).length;
+  return (
+    <div className="mt-2.5 pt-2.5 border-t border-base-800 flex flex-col gap-1.5">
+      <p className="text-[11px] text-base-500">
+        Checkpoints · {doneN}/{items.length} done
+      </p>
+      {items.map((c) => {
+        const overdue = !c.done && c.due && c.due < today;
+        return (
+          <button key={c.id} onClick={() => toggle(c.id)} className="flex items-start gap-2 text-left text-xs">
+            {c.done ? <CheckSquare size={14} className="text-accent shrink-0 mt-0.5" aria-label="done" /> : <Square size={14} className="text-base-500 shrink-0 mt-0.5" aria-label="not done" />}
+            <span className={c.done ? 'text-base-500 line-through' : 'text-base-200'}>
+              {c.text}
+              {c.due && <span className={overdue ? 'text-warn' : 'text-base-500'}> · {overdue ? 'overdue, ' : ''}by {format(parseISO(c.due), 'd MMM yy')}</span>}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

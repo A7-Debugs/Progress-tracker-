@@ -428,3 +428,76 @@ The GT3 RS is treated as a symbol of financial independence, not a purchase targ
 - **Renames:**
   - "High-Performance" mode is now **Optimal** everywhere.
   - Level 5 is now called **Peak**, so it isn't confused with the mode.
+
+## 14. Roadmap, focus and money fixes (December 2026)
+
+### Life roadmap → goal tree
+- **The tree follows the 2026–2036 roadmap:**
+  - **Destination (~2036)**
+  - **Phase 5 · Freedom (2033 onwards)**
+  - **Phases 3–4 · Foundation & Build (2027–2033)**
+  - **Phase 2 · Exit (to September 2027)**
+  - **Phase 1 · Launch (to March 2027)**
+  - then month and week
+- **Goals carry:**
+  - a target date, with the time left shown
+  - **checkpoints** you can tick (overdue ones are flagged)
+  - an optional tracker
+- **New trackers:**
+  - **tally counters** (job applications, Dad's accounts hours)
+  - the number of checkpoints done
+- **Installed automatically** if the tree was still the untouched starter tree. Otherwise, use "Use my life roadmap" on the Goal tree page.
+
+### Signal over noise
+- **Top 3 (dashboard):** three priorities for today, or for tomorrow in the evening. Each is tagged with a roadmap area, in the roadmap's priority order:
+  1. Health
+  2. Job search
+  3. ACCA
+  4. Cyprus
+  5. Dad's accounts
+  6. Freelance
+  7. Practice
+  - Setting tomorrow's Top 3 counts as **Plan tomorrow** automatically.
+- **Roadmap counters:** one-tap +/− for job applications (5 a week), Dad's accounts (4 h a week) and freelance (a 10 h/month cap).
+- **Dashboard order:**
+  1. Top 3
+  2. today's habits
+  3. what's working / not
+  4. level-up
+  5. counters
+  6. Phase 1 goals
+  - goal areas, score trend and streaks fold into "More"
+  - the GT3 RS teaser is gone from the dashboard; its 10-condition card on Money is folded
+
+### One level-up card
+- **One card:** it replaces the progression card, the unlock progress bar and the "Reach Level 2" goal, which said the same thing in different ways.
+- **It shows:**
+  - the rule
+  - the last 3 qualifying weeks, each with its habits % and recovery, and why it does or doesn't qualify
+  - this week so far
+  - the earliest Sunday review that could offer the level-up, and the % each remaining week needs
+
+### Money
+- **Paid in arrears:**
+  - payslips are filed under the month you were paid
+  - each payday's pay is the payslip, or an estimate from the hours it pays for
+  - pension is added on that payday from that pay
+  - before this fix, December's income was estimated from December's hours
+- **Fixed bills (direct debits):**
+  - come off take-home automatically
+  - are left out of bank-import spending
+  - shouldn't be typed into the daily tracker
+- **Variable budget:** a monthly budget for what you control (food, fuel, shopping), kept with a history. The daily and weekly tracker measures against it.
+- **Projection:** what's spent so far plus a median tracked day for each day left, so one big shop isn't multiplied across the month.
+- **Month plan:**
+  - take-home − transfers (Cyprus) − fixed bills = **net income after fixed costs**
+  - net income − max(variable budget, actual) = surplus to Cash, or a shortfall from Cash
+- **Assets:** show the next pension contribution (you + employer) and its date.
+
+### Workouts
+- **Keep your place:** logging a set no longer loses your scroll position. A scroll guard undoes jumps you didn't make, and the keyboard's Next moves to the next box.
+- **Minimise:** "App" in the workout header leaves the session running. A **Resume** bar shows on every screen until you finish.
+- **Clean-up:**
+  - "left running" now means idle time recorded before the first set or after the last
+  - trimming fixes both ends, so the item clears
+  - a genuinely long session, like boxing rounds through an evening, is no longer flagged forever

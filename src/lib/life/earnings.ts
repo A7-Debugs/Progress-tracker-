@@ -77,13 +77,13 @@ export function takeHomeRatio(pay: PaySettings | undefined, date = new Date().to
   return { ratio: DEFAULT_TAKE_HOME, source: 'default', count: 0 };
 }
 
-/** Pension paid in for a month's pay: yours (payslip figure if entered) + your employer's %. */
-export function pensionForMonth(pay: PaySettings | undefined, checkins: DailyCheckin[], month: string): { employee: number; employer: number; total: number } {
-  const slip = pay?.payslips.find((p) => p.month === month);
-  const gross = slip?.gross ?? monthEarnings(pay, checkins, month).gross;
+/** Pension paid in on a month's payday: yours (payslip figure if entered) + your employer's % of that pay's gross. */
+export function pensionForMonth(pay: PaySettings | undefined, checkins: DailyCheckin[], paidMonth: string): { employee: number; employer: number; total: number; gross: number } {
+  const slip = pay?.payslips.find((p) => p.month === paidMonth);
+  const gross = slip?.gross ?? monthEarnings(pay, checkins, workMonthPaidIn(paidMonth, pay?.paidSameMonth ?? true)).gross;
   const employee = slip?.pension ?? round2(gross * ((pay?.pensionPct ?? 0) / 100));
   const employer = round2(gross * ((pay?.employerPensionPct ?? 0) / 100));
-  return { employee, employer, total: round2(employee + employer) };
+  return { employee, employer, total: round2(employee + employer), gross };
 }
 
 const isWeekday = (d: Date) => d.getDay() !== 0 && d.getDay() !== 6;
@@ -105,30 +105,75 @@ export function workMonthPaidIn(month: string, paidSameMonth: boolean): string {
   return paidSameMonth ? month : format(addMonths(parseISO(`${month}-01`), -1), 'yyyy-MM');
 }
 
+/** The month in which a month's hours are paid (the same month, or the next when paid in arrears). */
+export function paidMonthOf(workMonth: string, paidSameMonth: boolean): string {
+  return paidSameMonth ? workMonth : format(addMonths(parseISO(`${workMonth}-01`), 1), 'yyyy-MM');
+}
+
 export interface MonthEarnings {
+  /** The month the hours were worked. */
   month: string;
   hours: number;
   daysWorked: number;
   gross: number;
   estNet: number;
+  /** The payslip that paid these hours (payslips are filed under the month you were paid). */
   payslip: Payslip | null;
-  /** Actual take-home if a payslip exists for the month, else the estimate. */
+  /** Actual take-home if that payslip exists, else the estimate. */
   net: number;
 }
 
+/** Hours worked in a month and what they earn. */
 export function monthEarnings(pay: PaySettings | undefined, checkins: DailyCheckin[], month: string): MonthEarnings {
   const days = checkins.filter((c) => c.date.startsWith(month) && (c.workHours ?? 0) > 0);
   const hours = Math.round(days.reduce((a, c) => a + paidHours(pay, c.workHours), 0) * 100) / 100;
   const gross = round2(days.reduce((a, c) => a + grossFor(pay, c), 0));
   const estNet = round2(gross * takeHomeRatio(pay).ratio);
-  const payslip = pay?.payslips.find((p) => p.month === month) ?? null;
+  const paidIn = paidMonthOf(month, pay?.paidSameMonth ?? true);
+  const payslip = pay?.payslips.find((p) => p.month === paidIn) ?? null;
   return { month, hours, daysWorked: days.length, gross, estNet, payslip, net: payslip?.net ?? estNet };
+}
+
+export interface PayReceived {
+  /** Month the money arrives. */
+  month: string;
+  /** Month whose hours it pays. */
+  workMonth: string;
+  payday: string;
+  gross: number;
+  net: number;
+  source: 'payslip' | 'estimate' | 'projected';
+  basis: string;
+}
+
+/**
+ * The pay that lands in a month: its payslip if you've entered one; otherwise an estimate from the hours it pays
+ * for (projected to month end if those hours are still being worked).
+ */
+export function payReceived(pay: PaySettings | undefined, checkins: DailyCheckin[], month: string, today: string): PayReceived {
+  const sameMonth = pay?.paidSameMonth ?? true;
+  const workMonth = workMonthPaidIn(month, sameMonth);
+  const pd = payday(month, pay?.paydayOffset ?? 2);
+  const slip = pay?.payslips.find((p) => p.month === month);
+  if (slip) return { month, workMonth, payday: pd, gross: slip.gross, net: slip.net, source: 'payslip', basis: 'from your payslip' };
+  const e = monthEarnings(pay, checkins, workMonth);
+  if (today.slice(0, 7) === workMonth) {
+    const p = projectMonth(pay, checkins, today);
+    return { month, workMonth, payday: pd, gross: p.projectedGross, net: round2(p.projectedGross * takeHomeRatio(pay, today).ratio), source: 'projected', basis: p.basis };
+  }
+  return { month, workMonth, payday: pd, gross: e.gross, net: e.estNet, source: 'estimate', basis: `${e.hours} h worked in ${format(parseISO(`${workMonth}-01`), 'MMMM')}` };
 }
 
 /** Monthly total of recurring transfers paid out of take-home (salary-sacrifice ones like pension are excluded). */
 export function recurringTotal(pay: PaySettings | undefined, kind?: RecurringTransfer['kind']): number {
   return (pay?.recurring ?? []).filter((r) => !r.fromSalary && (!kind || r.kind === kind)).reduce((a, r) => a + r.amount, 0);
 }
+
+/** Fixed bills (direct debits): recurring items of kind 'bill'. */
+export const fixedBills = (pay: PaySettings | undefined) => (pay?.recurring ?? []).filter((r) => r.kind === 'bill' && !r.fromSalary);
+export const fixedTotal = (pay: PaySettings | undefined) => fixedBills(pay).reduce((a, r) => a + r.amount, 0);
+/** Transfers that build assets (Cyprus, investing, savings) paid from take-home. */
+export const savingTransfers = (pay: PaySettings | undefined) => (pay?.recurring ?? []).filter((r) => r.kind !== 'bill' && !r.fromSalary);
 
 /** Average hours per calendar day over the last 28 days of check-ins (days without hours count as 0). */
 export function avgDailyHours(checkins: DailyCheckin[], today: string, pay?: PaySettings): number | null {
@@ -160,7 +205,7 @@ export function projectMonth(pay: PaySettings | undefined, checkins: DailyChecki
     month,
     grossSoFar: soFar.gross,
     projectedGross,
-    projectedNet: soFar.payslip?.net ?? round2(projectedGross * takeHomeRatio(pay).ratio),
+    projectedNet: round2(projectedGross * takeHomeRatio(pay).ratio),
     daysLeft,
     basis: perDay === null ? 'hours logged so far only' : `hours so far + ${perDay.toFixed(1)} h/day for ${daysLeft} more days`,
   };

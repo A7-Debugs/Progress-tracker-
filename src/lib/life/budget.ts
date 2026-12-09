@@ -1,5 +1,5 @@
 import { addMonths, endOfMonth, format, parseISO } from 'date-fns';
-import { monthEarnings, payday, pensionForMonth, recurringTotal, workMonthPaidIn } from './earnings';
+import { fixedTotal, payday, payReceived, pensionForMonth, savingTransfers, type PayReceived } from './earnings';
 import type { AssetKey, BankMonth, DailyCheckin, FinanceSnapshot, PaySettings } from './types';
 
 /**
@@ -16,25 +16,44 @@ const ds = (d: Date) => format(d, 'yyyy-MM-dd');
 export const monthEndOf = (month: string) => ds(endOfMonth(parseISO(`${month}-01`)));
 const daysIn = (month: string) => endOfMonth(parseISO(`${month}-01`)).getDate();
 
-/** The month's budget: its own snapshot's budget, else the latest earlier one; essential spending as a fallback. */
-export function budgetFor(finance: FinanceSnapshot[], month: string): { amount: number | null; from: string | null; fallback: boolean } {
+/**
+ * The month's variable-spending budget (what you can control: food, fuel, shopping…). Fixed bills are separate.
+ * Falls back to the snapshot's essential spending minus fixed bills until you set one.
+ */
+export function budgetFor(finance: FinanceSnapshot[], month: string, pay?: PaySettings): { amount: number | null; from: string | null; fallback: boolean } {
+  const hist = [...(pay?.variableBudgets ?? [])].sort((a, b) => a.from.localeCompare(b.from));
+  let set: { from: string; amount: number } | null = null;
+  for (const h of hist) if (h.from <= month) set = h;
+  if (!set && hist.length) set = hist[0];
+  if (set) return { amount: set.amount, from: set.from, fallback: false };
+  const fixed = fixedTotal(pay);
   const upTo = finance.filter((f) => f.month <= month);
-  for (let i = upTo.length - 1; i >= 0; i--) if (upTo[i].budget != null) return { amount: upTo[i].budget!, from: upTo[i].month, fallback: false };
-  for (let i = upTo.length - 1; i >= 0; i--) if (upTo[i].essentialSpending != null) return { amount: upTo[i].essentialSpending!, from: upTo[i].month, fallback: true };
-  const last = finance[finance.length - 1];
-  if (last?.budget != null) return { amount: last.budget, from: last.month, fallback: false };
-  return { amount: last?.essentialSpending ?? null, from: last?.month ?? null, fallback: true };
+  const snap = [...upTo].reverse().find((f) => f.essentialSpending != null) ?? [...finance].reverse().find((f) => f.essentialSpending != null);
+  if (snap) return { amount: Math.max(0, snap.essentialSpending! - fixed), from: snap.month, fallback: true };
+  return { amount: null, from: null, fallback: true };
 }
 
 /** Spending you tracked in check-ins for a month: weekly totals, plus daily entries on days a weekly total doesn't cover. */
-export function trackedSpend(checkins: DailyCheckin[], month: string): { amount: number; days: number } {
+export function trackedSpend(checkins: DailyCheckin[], month: string): { amount: number; days: number; daily: number[] } {
   const inMonth = checkins.filter((c) => c.date.startsWith(month));
   const weekly = inMonth.filter((c) => c.spentWeek != null);
   const covered = new Set<string>();
   for (const w of weekly) for (let i = 0; i < 7; i++) covered.add(ds(new Date(parseISO(w.date).getTime() - i * 86400000)));
   const daily = inMonth.filter((c) => c.spentToday != null && !covered.has(c.date));
-  return { amount: round2(weekly.reduce((a, c) => a + (c.spentWeek ?? 0), 0) + daily.reduce((a, c) => a + (c.spentToday ?? 0), 0)), days: new Set([...covered].filter((d) => d.startsWith(month)).concat(daily.map((c) => c.date))).size };
+  const perDay = [...weekly.flatMap((w) => Array(7).fill((w.spentWeek ?? 0) / 7)), ...daily.map((c) => c.spentToday ?? 0)];
+  return {
+    amount: round2(weekly.reduce((a, c) => a + (c.spentWeek ?? 0), 0) + daily.reduce((a, c) => a + (c.spentToday ?? 0), 0)),
+    days: new Set([...covered].filter((d) => d.startsWith(month)).concat(daily.map((c) => c.date))).size,
+    daily: perDay,
+  };
 }
+
+const median = (xs: number[]) => {
+  if (!xs.length) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
 
 export const bankSpend = (bank: BankMonth[], month: string) => {
   const b = bank.filter((x) => x.month === month);
@@ -69,7 +88,7 @@ export interface Variance {
 }
 
 export function varianceFor(pay: PaySettings | undefined, checkins: DailyCheckin[], finance: FinanceSnapshot[], month: string, today: string): Variance {
-  const b = budgetFor(finance, month);
+  const b = budgetFor(finance, month, pay);
   const tr = trackedSpend(checkins, month);
   const bank = bankSpend(pay?.bankMonths ?? [], month);
   const choice = pay?.spendSource?.[month];
@@ -79,9 +98,10 @@ export function varianceFor(pay: PaySettings | undefined, checkins: DailyCheckin
   const end = monthEndOf(month);
   const complete = today > end;
   const elapsed = complete ? dim : today.startsWith(month) ? Number(today.slice(8, 10)) : 0;
-  // Pace projection only once a few days are in, and only from tracked days (untracked days aren't £0 days).
-  const paceDays = source === 'bank' ? elapsed : Math.max(tr.days, 0);
-  const projected = complete || source === 'bank' ? actual : paceDays >= 3 ? round2((actual / paceDays) * dim) : actual;
+  // Projection: what's spent so far + a typical (median) tracked day for each day left. The median keeps one big
+  // shop from being multiplied across the month; it needs 3+ tracked days.
+  const daysLeft0 = Math.max(0, dim - elapsed);
+  const projected = complete || source === 'bank' || tr.days < 3 ? actual : round2(actual + median(tr.daily) * daysLeft0);
   const budget = b.amount;
   const used = budget === null ? projected : Math.max(budget, projected);
   const daysLeft = dim - elapsed + (complete ? 0 : 1);
@@ -108,21 +128,41 @@ export function varianceFor(pay: PaySettings | undefined, checkins: DailyCheckin
 
 export interface MonthPlan {
   month: string;
+  pay: PayReceived;
   income: number;
-  incomeSource: 'payslip' | 'estimate';
+  incomeSource: 'payslip' | 'estimate' | 'projected';
+  /** Transfers that build assets (Cyprus, investing…). */
+  transfers: number;
+  /** Fixed bills on direct debit. */
+  fixed: number;
+  /** Kept for older callers: transfers + fixed. */
   recurring: number;
+  /** Take-home after transfers and fixed bills: what's available for variable spending and saving. */
+  afterFixed: number;
   spending: Variance;
-  /** income − recurring − spending.used: what moves to Cash at month end (negative = taken from Cash). */
+  /** afterFixed − max(variable budget, actual variable): what moves to Cash at month end (negative = taken from Cash). */
   surplus: number;
 }
 
-/** Take-home − recurring transfers − max(budget, actual) for a month. */
-export function monthPlan(pay: PaySettings | undefined, checkins: DailyCheckin[], finance: FinanceSnapshot[], month: string, today: string, projectedNet?: number): MonthPlan {
-  const e = monthEarnings(pay, checkins, month);
-  const income = e.payslip ? e.payslip.net : (projectedNet ?? e.net);
-  const recurring = recurringTotal(pay);
+/** Pay received − transfers − fixed bills − max(variable budget, actual variable spending). */
+export function monthPlan(pay: PaySettings | undefined, checkins: DailyCheckin[], finance: FinanceSnapshot[], month: string, today: string): MonthPlan {
+  const received = payReceived(pay, checkins, month, today);
+  const transfers = savingTransfers(pay).reduce((a, r) => a + r.amount, 0);
+  const fixed = fixedTotal(pay);
   const spending = varianceFor(pay, checkins, finance, month, today);
-  return { month, income, incomeSource: e.payslip ? 'payslip' : 'estimate', recurring, spending, surplus: round2(income - recurring - spending.used) };
+  const afterFixed = round2(received.net - transfers - fixed);
+  return {
+    month,
+    pay: received,
+    income: received.net,
+    incomeSource: received.source,
+    transfers,
+    fixed,
+    recurring: transfers + fixed,
+    afterFixed,
+    spending,
+    surplus: round2(afterFixed - spending.used),
+  };
 }
 
 export interface ExtraContribution {
@@ -144,7 +184,7 @@ export function payContributions(pay: PaySettings | undefined, checkins: DailyCh
     const month = format(m, 'yyyy-MM');
     const pd = payday(month, pay?.paydayOffset ?? 2);
     if (pd > after && pd <= upTo && pd <= today) {
-      const pen = pensionForMonth(pay, checkins, workMonthPaidIn(month, pay?.paidSameMonth ?? true));
+      const pen = pensionForMonth(pay, checkins, month);
       if (pen.total > 0) out.push({ asset: 'pension', date: pd, amount: pen.total, label: `Pension from ${format(m, 'MMM')} pay` });
     }
     const end = monthEndOf(month);
