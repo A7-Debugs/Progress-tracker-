@@ -501,3 +501,15 @@ The GT3 RS is treated as a symbol of financial independence, not a purchase targ
   - "left running" now means idle time recorded before the first set or after the last
   - trimming fixes both ends, so the item clears
   - a genuinely long session, like boxing rounds through an evening, is no longer flagged forever
+
+## 15. Logs and auto-ending workouts (late December 2026)
+- **Top 3 removed from the dashboard:** it didn't help in practice. The code is kept to revisit later. The week's focus line stays.
+- **Spending & work log** (Me, or the links on the Money tab). Two tabs, month by month.
+  - **Spending:** every entry by date, both day amounts and week totals. Tap one to edit or delete it, or add one for any date (a second amount on the same day adds to it). Shows tracked total against the variable budget, and the bank total if imported.
+  - **Work hours:** every day worked, with hours, rate multiplier and gross. Tap to edit hours or the 1.5×/2× rate, or remove the hours, or add a day. Shows hours, gross and estimated take-home for the month.
+- **Days without a check-in:** an entry for such a day is saved as *log-only*. Habit scoring ignores it (it's not a logged or missed day), but pay, budget and analytics include it. A later check-in for that date keeps the values.
+- **Forgotten workouts end themselves:**
+  - after 60 minutes with no set logged
+  - or once a session has run 200+ minutes and been idle for 20
+  - the end time is set to 5 minutes after the last set; an empty session is discarded
+  - checked every minute while the app is open and when you return to it, with a notice saying which workout was ended

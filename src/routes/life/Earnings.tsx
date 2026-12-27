@@ -33,7 +33,7 @@ export function Earnings({ ctx }: { ctx: LifeContext }) {
 
   const d = useMemo(() => {
     const month = ctx.today.slice(0, 7);
-    const today = ctx.byDate.get(ctx.today);
+    const today = ctx.checkins.find((c) => c.date === ctx.today);
     const weeks = Array.from({ length: 8 }, (_, i) => {
       const ws = startOfWeek(addDays(parseISO(ctx.today), -7 * (7 - i)), {
         weekStartsOn: 1,
@@ -124,6 +124,9 @@ export function Earnings({ ctx }: { ctx: LifeContext }) {
             return dd > 0 ? ` · in ${dd} day${dd === 1 ? '' : 's'}` : dd === 0 ? ' · today' : '';
           })()}
         </p>
+        <a href="#/logs?tab=work" className="text-xs text-accent mt-2 inline-block">
+          View & edit work hours →
+        </a>
         {d.ratio.source === 'default' && <p className="text-[11px] text-warn mt-1">Take-home is an 80% estimate until you add a payslip (or set your pension % in Pay settings).</p>}
         {d.ratio.source === 'estimate' && <p className="text-[11px] text-base-400 mt-1">Take-home estimated from UK tax, NI, your {pay.pensionPct ?? 0}% pension{pay.studentLoanPlan && pay.studentLoanPlan !== 'none' ? ' and student loan' : ''} — your first payslip replaces it.</p>}
       </Card>
@@ -721,6 +724,9 @@ function BudgetCard({
           </div>
         </>
       )}
+      <a href="#/logs?tab=spending" className="text-xs text-accent">
+        View & edit spending entries →
+      </a>
       <p className="text-[10px] text-base-500">Tracked = "spent today" in the check-in plus weekly totals at the money check. Untracked days aren't counted as £0 when projecting.</p>
     </Card>
   );

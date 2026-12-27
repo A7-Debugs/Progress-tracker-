@@ -75,6 +75,8 @@ export interface DailyCheckin {
   /** Optional: total spent today, and (on money-check days) total spent this week. */
   spentToday?: number | null;
   spentWeek?: number | null;
+  /** Created from the spending / work log for a day without a check-in: not a "logged day" for habits. */
+  logOnly?: boolean;
   createdAt: number;
   updatedAt: number;
 }

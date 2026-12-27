@@ -4,7 +4,6 @@ import { format } from 'date-fns';
 import { AlertTriangle, ArrowUpRight, CalendarCheck, CheckCircle2, ChevronRight, XCircle, ClipboardCheck, Flame, Gauge, Layers, LineChart, Target, Utensils, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { FlagList } from '@/components/life/FlagList';
-import { TopThree } from '@/components/life/TopThree';
 import { Tallies } from '@/components/life/Tallies';
 import { LevelUpCard } from '@/components/life/LevelUpCard';
 import { RecoveryTools } from '@/components/life/RecoveryTools';
@@ -172,8 +171,7 @@ export default function LifeDashboard() {
           </Card>
         )}
 
-        <TopThree ctx={ctx} />
-        <p className="text-xs text-base-400 -mt-1 px-1 flex gap-1.5">
+        <p className="text-xs text-base-400 px-1 flex gap-1.5">
           <Target size={13} className="text-accent shrink-0 mt-0.5" /> <span><span className="text-base-200 font-medium">This week:</span> {data.focus ?? data.rec.body}</span>
         </p>
 

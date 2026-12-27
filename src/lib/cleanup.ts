@@ -2,8 +2,11 @@ import { db } from './db';
 import type { ExerciseDef, MuscleGroup, Session, SetLog } from './types';
 
 const MIN = 60000;
-/** An open session with no logged activity for this long is ended automatically. */
-export const STALE_SESSION_MIN = 90;
+/** An open session with no logged set for this long is ended automatically (at its last set + 5 min). */
+export const STALE_SESSION_MIN = 60;
+/** …or sooner once it has run this long and been idle for IDLE_AFTER_LONG_MIN. */
+export const LONG_SESSION_MIN = 200;
+export const IDLE_AFTER_LONG_MIN = 20;
 
 async function lastActivity(s: Session): Promise<{ at: number; sets: number }> {
   const sets = await db.setLogs.where('sessionId').equals(s.id).toArray();
@@ -11,26 +14,34 @@ async function lastActivity(s: Session): Promise<{ at: number; sets: number }> {
   return { at, sets: sets.length };
 }
 
+/** Would this open session be auto-ended now? */
+export function isStale(startedAt: number, lastAt: number, now = Date.now()): boolean {
+  const idle = now - lastAt;
+  return idle >= STALE_SESSION_MIN * MIN || (now - startedAt >= LONG_SESSION_MIN * MIN && idle >= IDLE_AFTER_LONG_MIN * MIN);
+}
+
 /**
- * End sessions left open: finished at their last logged set + 5 min, or deleted if nothing was logged.
- * Returns how many were ended / discarded.
+ * End sessions left open: finished 5 minutes after their last logged set, or deleted if nothing was logged.
+ * Runs at start-up, every minute while the app is open, and when you come back to it.
  */
-export async function autoEndStaleSessions(now = Date.now()): Promise<{ ended: number; discarded: number }> {
+export async function autoEndStaleSessions(now = Date.now()): Promise<{ ended: number; discarded: number; names: string[] }> {
   const open = await db.sessions.filter((s) => s.completedAt === null).toArray();
   let ended = 0;
   let discarded = 0;
+  const names: string[] = [];
   for (const s of open) {
     const { at, sets } = await lastActivity(s);
-    if (now - at < STALE_SESSION_MIN * MIN) continue;
+    if (!isStale(s.startedAt, at, now)) continue;
     if (sets === 0) {
       await db.sessions.delete(s.id);
       discarded++;
     } else {
-      await db.sessions.update(s.id, { completedAt: at + 5 * MIN });
+      await db.sessions.update(s.id, { completedAt: Math.min(now, at + 5 * MIN) });
       ended++;
+      names.push(s.workoutName);
     }
   }
-  return { ended, discarded };
+  return { ended, discarded, names };
 }
 
 /** Exact duplicate rows in a workout template (same exercise and same targets): almost always a double-tap. */
@@ -68,7 +79,7 @@ export async function fixTimedExercises(): Promise<number> {
 export async function runStartupRepairs(): Promise<void> {
   await dedupeTemplateExercises();
   await fixTimedExercises();
-  await autoEndStaleSessions();
+  // Forgotten workouts are ended by SessionWatcher right after start-up, so you get told which one.
 }
 
 // ---------------------------------------------------------------------------

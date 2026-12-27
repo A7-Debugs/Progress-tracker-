@@ -48,7 +48,8 @@ export interface LifeContext extends RawLifeData {
 
 export function buildContext(raw: RawLifeData): LifeContext {
   applyHabitConfig(raw.profile);
-  const byDate = new Map(raw.checkins.map((c) => [c.date, c]));
+  // Days created only to log spending or work hours aren't check-ins, so they don't count as logged (or missed) days.
+  const byDate = new Map(raw.checkins.filter((c) => !c.logOnly).map((c) => [c.date, c]));
   const sessionMinutes = new Map<string, number[]>();
   for (const s of raw.sessions) {
     if (s.completedAt === null) continue;
