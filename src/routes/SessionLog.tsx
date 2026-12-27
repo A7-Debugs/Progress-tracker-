@@ -40,6 +40,11 @@ export default function SessionLog() {
   const elapsed = useElapsed(session?.startedAt ?? Date.now());
   useScrollGuard();
 
+  // Ended elsewhere (auto-ended after being left idle, or finished on another screen): leave the logger.
+  useEffect(() => {
+    if (session && session.completedAt !== null) navigate('/train', { replace: true });
+  }, [session, navigate]);
+
   if (!session || !items) return null;
 
   const displayNotes = notes ?? session.notes;

@@ -51,7 +51,8 @@ export default function CheckIn() {
   // Load the existing entry once per date (don't clobber in-progress edits on live-query refresh).
   useEffect(() => {
     if (!ctx || !date || loadedFor === date) return;
-    const c = ctx.byDate.get(date);
+    // Include log-only days (spending / hours entered in the log) so a check-in keeps them.
+    const c = ctx.checkins.find((x) => x.date === date);
     const bw = ctx.bodyweight.find((b) => b.date === date)?.weight ?? null;
     setForm(c ? { ...blank(), ...c, bodyweight: bw } : { ...blank(), bodyweight: bw });
     setLoadedFor(date);
@@ -113,8 +114,9 @@ export default function CheckIn() {
   };
 
   async function save() {
-    const existing = ctx!.byDate.get(date);
+    const existing = ctx!.checkins.find((x) => x.date === date);
     const { bodyweight, ...rest } = form;
+    delete (rest as { logOnly?: boolean }).logOnly; // a real check-in now
     const now = Date.now();
     const derived = await derivedFields(date, rest);
     await db.checkins.put({ ...rest, ...derived, id: date, date, createdAt: existing?.createdAt ?? now, updatedAt: now });

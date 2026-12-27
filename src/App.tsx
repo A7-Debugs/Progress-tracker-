@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { HashRouter, Routes, Route } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { ToastProvider } from '@/components/ui/Toaster';
+import { SessionWatcher } from '@/components/layout/SessionWatcher';
 import { seedIfEmpty } from '@/lib/seed';
 import { ensureLifeProfile } from '@/lib/life/defaults';
 import { ensureStarterFoods } from '@/lib/life/nutrition';
@@ -32,6 +33,7 @@ import HealthAnalytics from '@/routes/life/HealthAnalytics';
 import Nutrition from '@/routes/life/Nutrition';
 import CareerAnalytics from '@/routes/life/CareerAnalytics';
 import Finance from '@/routes/life/Finance';
+import Logs from '@/routes/life/Logs';
 import Goals from '@/routes/life/Goals';
 import SystemPage from '@/routes/life/SystemPage';
 import FoodLogPage from '@/routes/life/FoodLog';
@@ -55,6 +57,7 @@ export default function App() {
 
   return (
     <ToastProvider>
+      <SessionWatcher />
       <HashRouter>
         <Routes>
           <Route element={<AppShell />}>
@@ -66,6 +69,7 @@ export default function App() {
             <Route path="/nutrition" element={<Nutrition />} />
             <Route path="/career" element={<CareerAnalytics />} />
             <Route path="/finance" element={<Finance />} />
+            <Route path="/logs" element={<Logs />} />
             <Route path="/goals" element={<Goals />} />
             <Route path="/system" element={<SystemPage />} />
             <Route path="/cleanup" element={<Cleanup />} />

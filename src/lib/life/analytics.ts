@@ -382,9 +382,8 @@ export function careerWeeks(ctx: LifeContext, n = 12): CareerWeek[] {
   for (let i = n - 1; i >= 0; i--) {
     const ws = addDaysStr(thisWeek, -7 * i);
     if (addDaysStr(ws, 6) < ctx.firstDate) continue;
-    const cs = dateRange(ws, addDaysStr(ws, 6))
-      .map((d) => ck(ctx, d))
-      .filter((c): c is DailyCheckin => !!c);
+    // Work hours include days entered in the work log (not only check-in days).
+    const cs = ctx.checkins.filter((c) => c.date >= ws && c.date <= addDaysStr(ws, 6));
     const end = addDaysStr(ws, 6) > ctx.today ? ctx.today : addDaysStr(ws, 6);
     out.push({
       label: format(parseISO(ws), 'd MMM'),
